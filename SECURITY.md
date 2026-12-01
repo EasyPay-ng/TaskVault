@@ -28,7 +28,7 @@ Deploy once with the Firebase CLI:
 ```bash
 npm install -g firebase-tools
 firebase login
-firebase deploy --only firestore:rules
+firebase deploy --only firestore:rules,firestore:indexes
 ```
 
 …or open **Firebase Console → Firestore Database → Rules**, paste the
@@ -51,6 +51,7 @@ What the rules lock down:
 | Stake `buybacks` | `unitsBought`/`status` only | ✅ |
 | `orders` | update orders they are a party to | ✅ (+delete) |
 | Game round entries | create/update **own entry only** | ✅ |
+| Offerwall ledger (`users/{uid}/offers`) — collection group | read/write **own rows** | ✅ read + write (approve / reject / reverse from `admin-offers.html`) |
 | Everything else (incl. old 2D-shooter collections) | ❌ denied | ❌ denied |
 
 ### Verifying it works
@@ -107,6 +108,50 @@ emails (server-side, per `firestore.rules`) can credit.
   verification (gateway confirms the transfer server-side, webhook
   credits the balance — zero humans).
 
+## Offerwall ledger & the admin Offers page
+
+Offerwall rows are stored at `users/{uid}/offers/{offerId}` (written by the
+BitcoTask postback). `admin-offers.html` reads them across **every** user
+with a collection-group query, and Firestore only allows a collection-group
+query when a rule with a leading `{path=**}` wildcard exists:
+
+```
+match /{path=**}/offers/{offerId} {
+  allow read, create, update, delete: if isAdmin();
+}
+```
+
+Without that rule the admin page fails with `permission-denied` **even for
+an admin** — that is why the Offers page used to look empty. Keep it in the
+ruleset, and keep `firestore.indexes.json` deployed (it ships a
+`COLLECTION_GROUP` index on `offers.timestamp`, used for newest-first
+paging).
+
+How the page reads data (why it no longer hides rows):
+
+- It pages through `db.collectionGroup('offers')` **without** `where` or
+  `orderBy` until it reaches the end (3,000-row safety cap). No composite
+  index is required and no document is skipped — an `orderBy('timestamp')`
+  silently drops every row that stores its date under another field name,
+  and a `where('status', 'in', […])` hides statuses that are not on the
+  list (numeric `1`/`0`, `complete`, `credited`, or missing).
+- Status, amount and date are normalised client-side from many possible
+  field names, so rows written by different postback versions all show up.
+- Once the cap is hit, a best-effort `orderBy('timestamp', 'desc')` probe
+  tops the list up with the newest rows.
+
+**Approve** marks the row `completed` and credits the reward to
+`users/{uid}.balance` / `totalEarned` in a single transaction, so a row can
+never be marked paid without the balance moving. **Reject** records a
+reason and (optionally) reverses the reward, clamped at zero so a balance can
+never go negative. Both write `reviewedBy` / `reviewedAt` audit fields.
+
+**Residual risk (by design):** the blanket `users/{uid}/{sub=**}` rule still
+lets a user write their own `offers` rows, so treat those rows as *a record
+of what the postback reported*, not as proof of payment. Closing this
+completely means moving offer crediting into a Cloud Function and making
+`users/{uid}/offers` server-written only.
+
 ## Honest limitations (what rules alone can't fix)
 
 This site runs its whole economy client-side, so a determined user can
@@ -121,6 +166,9 @@ touching **other people's and the platform's** data, but they can still:
    this client-side), which controls when prizes are paid out.
 3. **List all withdrawals/commissions** (they can query their own
    records, and the query permission applies to the whole collection).
+4. **Write their own offerwall rows** — the postback ledger lives under
+   their own profile, so the admin Offers page is evidence of what was
+   reported, not proof of payment (see the section above).
 
 The permanent fix for all three is moving money movement into **Cloud
 Functions** (server-side): the function approves withdrawals + pays the

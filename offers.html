@@ -257,6 +257,47 @@
             display: flex;
         }
 
+        /* ==================== SIGN-IN REQUIRED ==================== */
+        /* Shown instead of the old broken anonymous sign-in fallback:
+           offer rewards are credited to users/{uid} and the security
+           rules reject anonymous sessions. */
+        .signin-state {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: var(--white);
+            display: none;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            gap: 16px;
+            padding: 40px;
+            text-align: center;
+            z-index: 60;
+        }
+
+        .signin-state.show {
+            display: flex;
+        }
+
+        .signin-state h3 {
+            font-size: 16px;
+            font-weight: 700;
+            color: var(--text-dark);
+        }
+
+        .signin-state p {
+            font-size: 12px;
+            color: var(--text-light);
+            line-height: 1.6;
+        }
+
+        .signin-state .btn-retry {
+            text-decoration: none;
+        }
+
         .error-icon {
             width: 64px;
             height: 64px;
@@ -386,10 +427,24 @@
                     <i class="ri-shopping-bag-3-line"></i>
                 </div>
                 <h3>Offers Unavailable</h3>
-                <p>We couldn't load the offer wall. Please check your connection and try again.</p>
+                <p id="errorText">We couldn't load the offer wall. Please check your connection and try again.</p>
                 <button class="btn-retry" onclick="reloadOfferwall()">
                     <i class="ri-refresh-line"></i> Try Again
                 </button>
+            </div>
+
+            <div class="signin-state" id="signinState">
+                <div class="error-icon">
+                    <i class="ri-lock-2-line"></i>
+                </div>
+                <h3>Sign in to continue</h3>
+                <p id="signinText">Sign in to load the offer wall and track the rewards you earn.</p>
+                <a class="btn-retry" href="login.html">
+                    <i class="ri-login-box-line"></i> Sign In
+                </a>
+                <a class="btn-retry" href="dashboard.html" style="background: var(--orange-light); color: var(--orange-main);">
+                    <i class="ri-arrow-left-line"></i> Back to Dashboard
+                </a>
             </div>
 
             <iframe 
@@ -434,17 +489,39 @@
         const BITCOTASK_BASE_URL = 'https://bitcotasks.com/offerwall';
 
         // ==================== AUTH & DATA ====================
+        // Offerwall rewards are credited to users/{uid}, and firestore.rules
+        // refuses anonymous sessions (isUser() excludes them). The old
+        // signInAnonymously() fallback therefore always ended in a
+        // permission-denied error, so guests now get a sign-in prompt.
         auth.onAuthStateChanged((user) => {
-            if (user) {
+            if (user && !user.isAnonymous) {
                 currentUser = user;
+                hideSignInState();
                 fetchUserData(user.uid);
+            } else if (user && user.isAnonymous) {
+                currentUser = null;
+                showSignInState('Your session is anonymous, so rewards cannot be credited to a wallet. Please sign in with your TaskVault account.');
+                auth.signOut().catch((error) => console.warn('Sign-out failed:', error));
             } else {
-                auth.signInAnonymously().catch((error) => {
-                    showToast("Authentication Failed", "error");
-                    showError();
-                });
+                currentUser = null;
+                showSignInState('Sign in to load the offer wall and track the rewards you earn.');
             }
         });
+
+        function showSignInState(message) {
+            hideLoadingOverlay();
+            document.getElementById('errorState').classList.remove('show');
+            document.getElementById('signinText').textContent = message;
+            document.getElementById('signinState').classList.add('show');
+        }
+
+        function hideSignInState() {
+            document.getElementById('signinState').classList.remove('show');
+        }
+
+        function hideLoadingOverlay() {
+            document.getElementById('loadingOverlay').classList.add('hidden');
+        }
 
         async function fetchUserData(uid) {
             try {
@@ -467,7 +544,12 @@
                 }
             } catch (error) {
                 console.error("Error fetching user data:", error);
-                showError();
+                const code = String((error && error.code) || '');
+                if (code.includes('permission-denied')) {
+                    showError("We couldn't read your wallet profile. Please sign out and sign back in.");
+                } else {
+                    showError("We couldn't load your wallet. Please check your connection and try again.");
+                }
             }
         }
 
@@ -490,20 +572,29 @@
             // Build and store offerwall URL
             offerwallUrl = `${BITCOTASK_BASE_URL}/${BITCOTASK_PUBLISHER_ID}/${userId}`;
 
-            iframe.src = offerwallUrl;
+            let settled = false;
 
             iframe.onload = function() {
+                settled = true;
                 loadingOverlay.classList.add('hidden');
                 errorState.classList.remove('show');
             };
 
+            iframe.onerror = function() {
+                settled = true;
+                showError("We couldn't reach the offer wall. Check your connection and try again.");
+            };
+
+            iframe.src = offerwallUrl;
+
+            // The iframe is cross-origin, so we can only judge success by
+            // its load event — probing the frame's window produced false
+            // errors for a perfectly healthy offerwall.
             setTimeout(() => {
-                if (!iframe.contentWindow || iframe.contentWindow.length === 0) {
-                    if (!loadingOverlay.classList.contains('hidden')) {
-                        showError();
-                    }
+                if (!settled && !loadingOverlay.classList.contains('hidden')) {
+                    showError("The offer wall is taking too long to load. Please try again.");
                 }
-            }, 10000);
+            }, 15000);
         }
 
         function reloadOfferwall() {
@@ -517,12 +608,14 @@
             if (currentUser) {
                 loadOfferwall(currentUser.uid);
             } else {
-                showToast("Please wait, authenticating...", "info");
+                showSignInState('Sign in to load the offer wall and track the rewards you earn.');
             }
         }
 
-        function showError() {
+        function showError(message) {
             document.getElementById('loadingOverlay').classList.add('hidden');
+            document.getElementById('errorText').textContent = message
+                || "We couldn't load the offer wall. Please check your connection and try again.";
             document.getElementById('errorState').classList.add('show');
         }
 
