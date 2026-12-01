@@ -4,11 +4,11 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>TaskVault Admin - Offerwall Transactions</title>
-    
+
     <link rel="icon" href="https://res.cloudinary.com/dq7fpxfbc/image/upload/v1775059285/logo_oo5yat.jpg" type="image/jpeg">
     <link href="https://cdn.jsdelivr.net/npm/remixicon@3.5.0/fonts/remixicon.css" rel="stylesheet">
     <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
-    
+
     <style>
         :root {
             --orange-main: #FF8C42;
@@ -131,6 +131,16 @@
             font-family: monospace;
         }
 
+        .access-denied .btn-login {
+            background: var(--gradient-orange);
+            color: #fff;
+            text-decoration: none;
+            padding: 12px 24px;
+            border-radius: 12px;
+            font-size: 13px;
+            font-weight: 700;
+        }
+
         /* ==================== HEADER ==================== */
         .header {
             display: flex;
@@ -181,6 +191,8 @@
             color: var(--text-light);
         }
 
+        .header-right { display: flex; align-items: center; gap: 8px; }
+
         .admin-badge {
             background: var(--gradient-orange);
             color: white;
@@ -190,6 +202,22 @@
             font-weight: 700;
             text-transform: uppercase;
         }
+
+        .icon-btn {
+            width: 36px;
+            height: 36px;
+            border-radius: 10px;
+            background: var(--orange-light);
+            color: var(--orange-main);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 17px;
+            border: none;
+            cursor: pointer;
+        }
+
+        .icon-btn:active { transform: scale(0.95); }
 
         /* ==================== STATS ==================== */
         .stats-section {
@@ -234,11 +262,40 @@
             margin-top: 4px;
         }
 
+        /* ==================== NOTICES ==================== */
+        .notice {
+            margin: 0 20px 10px;
+            padding: 10px 12px;
+            border-radius: 12px;
+            font-size: 11px;
+            line-height: 1.55;
+            display: none;
+            gap: 8px;
+            align-items: flex-start;
+        }
+
+        .notice.show { display: flex; }
+        .notice i { font-size: 14px; margin-top: 1px; }
+        .notice.info { background: #EFF6FF; color: #1E40AF; border: 1px solid #BFDBFE; }
+        .notice.warn { background: #FFFBEB; color: #92400E; border: 1px solid #FDE68A; }
+        .notice.error { background: #FEF2F2; color: #991B1B; border: 1px solid #FECACA; }
+        .notice button {
+            margin-top: 6px;
+            background: rgba(0,0,0,0.06);
+            border: none;
+            border-radius: 8px;
+            padding: 5px 10px;
+            font-size: 10px;
+            font-weight: 700;
+            cursor: pointer;
+            color: inherit;
+        }
+
         /* ==================== SEARCH & FILTER ==================== */
         .search-bar { padding: 0 20px 10px; }
         .search-input-wrapper { position: relative; display: flex; align-items: center; }
         .search-input-wrapper i { position: absolute; left: 14px; color: var(--text-light); }
-        
+
         .search-input {
             width: 100%;
             padding: 10px 14px 10px 40px;
@@ -250,14 +307,15 @@
         }
 
         .filter-bar { padding: 0 20px 10px; display: flex; gap: 8px; overflow-x: auto; }
-        .filter-chip { padding: 6px 14px; border-radius: 20px; font-size: 11px; font-weight: 600; border: 1.5px solid rgba(255, 140, 66, 0.1); background: var(--white); color: var(--text-light); cursor: pointer; }
+        .filter-chip { padding: 6px 14px; border-radius: 20px; font-size: 11px; font-weight: 600; border: 1.5px solid rgba(255, 140, 66, 0.1); background: var(--white); color: var(--text-light); cursor: pointer; white-space: nowrap; }
         .filter-chip.active { background: var(--gradient-orange); color: white; border-color: transparent; }
 
         /* ==================== TRANSACTION LIST ==================== */
         .transactions-section { padding: 0 20px 12px; }
-        .section-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+        .section-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; gap: 8px; }
         .section-title { font-size: 14px; font-weight: 700; color: var(--text-dark); }
-        .tx-count { font-size: 11px; color: var(--text-light); }
+        .tx-count { font-size: 11px; color: var(--text-light); white-space: nowrap; }
+        .scope-note { font-size: 9.5px; color: var(--text-light); margin-bottom: 10px; line-height: 1.5; }
         .transaction-list { display: flex; flex-direction: column; gap: 8px; }
 
         .transaction-item {
@@ -272,9 +330,9 @@
         .tx-header.approved-row { border-left: 3px solid var(--success); padding-left: 8px; }
         .tx-header.pending-row { border-left: 3px solid var(--warning); padding-left: 8px; }
         .tx-header.rejected-row { border-left: 3px solid var(--danger); padding-left: 8px; }
-        
-        .tx-user { display: flex; align-items: center; gap: 10px; }
-        
+
+        .tx-user { display: flex; align-items: center; gap: 10px; min-width: 0; }
+
         .tx-avatar {
             width: 36px;
             height: 36px;
@@ -286,39 +344,137 @@
             font-size: 14px;
             font-weight: 700;
             color: white;
+            flex-shrink: 0;
         }
 
-        .tx-user-info h4 { font-size: 12px; font-weight: 700; color: var(--text-dark); }
+        .tx-user-info { min-width: 0; }
+        .tx-user-info h4 { font-size: 12px; font-weight: 700; color: var(--text-dark); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 150px; }
         .tx-user-info .user-id { font-size: 9px; color: var(--text-light); font-family: monospace; }
-        .tx-amount { text-align: right; }
+        .tx-amount { text-align: right; flex-shrink: 0; }
         .tx-amount .value { font-size: 13px; font-weight: 800; color: var(--success); }
         .tx-amount .value.neutral { color: var(--text-dark); }
         .tx-amount .value.negative { color: var(--danger); }
         .tx-amount .currency { font-size: 9px; color: var(--text-light); }
 
         .tx-details { background: #F8F9FA; border-radius: 10px; padding: 10px 12px; margin-top: 8px; }
-        .tx-detail-row { display: flex; justify-content: space-between; align-items: center; padding: 4px 0; font-size: 10px; }
-        .tx-detail-row .label { color: var(--text-light); }
-        .tx-detail-row .value { color: var(--text-dark); font-weight: 600; font-family: monospace; }
+        .tx-detail-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 4px 0; font-size: 10px; }
+        .tx-detail-row .label { color: var(--text-light); flex-shrink: 0; }
+        .tx-detail-row .value { color: var(--text-dark); font-weight: 600; font-family: monospace; text-align: right; overflow: hidden; text-overflow: ellipsis; }
         .tx-detail-row .value.ip { background: var(--orange-light); color: var(--orange-main); padding: 2px 6px; border-radius: 6px; }
 
-        .tx-footer { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; padding-top: 10px; border-top: 1px solid rgba(0,0,0,0.04); }
+        .tx-footer { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; padding-top: 10px; border-top: 1px solid rgba(0,0,0,0.04); gap: 8px; }
         .tx-status { display: flex; align-items: center; gap: 6px; }
-        .status-dot { width: 6px; height: 6px; border-radius: 50%; }
+        .status-dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
         .status-dot.completed, .status-dot.approved, .status-dot.success { background: var(--success); }
         .status-dot.pending { background: var(--warning); }
         .status-dot.rejected { background: var(--danger); }
-        
+
         .status-text { font-size: 10px; font-weight: 600; text-transform: uppercase; }
         .status-text.completed, .status-text.approved { color: var(--success); }
         .status-text.pending { color: var(--warning); }
         .status-text.rejected { color: var(--danger); }
-        .tx-time { font-size: 9px; color: var(--text-light); }
+        .tx-time { font-size: 9px; color: var(--text-light); text-align: right; }
+
+        .tx-actions { display: flex; gap: 8px; margin-top: 10px; }
+        .tx-btn {
+            flex: 1;
+            padding: 9px 10px;
+            border-radius: 10px;
+            font-size: 11px;
+            font-weight: 700;
+            border: none;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 5px;
+        }
+        .tx-btn.approve { background: rgba(16, 185, 129, 0.12); color: var(--success); }
+        .tx-btn.reject { background: rgba(239, 68, 68, 0.1); color: var(--danger); }
+        .tx-btn.neutral { background: rgba(59, 130, 246, 0.1); color: var(--info); }
+        .tx-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+        /* ==================== MODALS ==================== */
+        .modal-backdrop {
+            position: fixed;
+            inset: 0;
+            background: rgba(15, 23, 42, 0.45);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+            z-index: 4000;
+        }
+        .modal-backdrop.show { display: flex; }
+
+        .modal-card {
+            background: var(--white);
+            border-radius: 18px;
+            padding: 20px;
+            width: 100%;
+            max-width: 380px;
+            box-shadow: 0 20px 50px rgba(0,0,0,0.25);
+        }
+        .modal-card h3 { font-size: 15px; font-weight: 800; color: var(--text-dark); margin-bottom: 6px; }
+        .modal-card p { font-size: 12px; color: var(--text-light); line-height: 1.6; }
+        .modal-card .modal-summary {
+            background: #F8F9FA;
+            border-radius: 12px;
+            padding: 10px 12px;
+            margin-top: 12px;
+            font-size: 11px;
+            color: var(--text-dark);
+            line-height: 1.7;
+        }
+        .modal-card .modal-summary b { font-family: monospace; }
+        .modal-card label.checkbox {
+            display: flex;
+            gap: 9px;
+            align-items: flex-start;
+            font-size: 12px;
+            color: var(--text-dark);
+            margin-top: 14px;
+            line-height: 1.5;
+            cursor: pointer;
+        }
+        .modal-card label.checkbox input { margin-top: 2px; width: 15px; height: 15px; accent-color: var(--orange-main); }
+        .modal-card textarea {
+            width: 100%;
+            min-height: 74px;
+            margin-top: 12px;
+            padding: 10px 12px;
+            border: 1.5px solid rgba(255, 140, 66, 0.2);
+            border-radius: 12px;
+            font-size: 12px;
+            font-family: inherit;
+            resize: vertical;
+            outline: none;
+        }
+        .modal-actions { display: flex; gap: 8px; margin-top: 16px; }
+        .modal-actions button {
+            flex: 1;
+            padding: 11px;
+            border-radius: 12px;
+            font-size: 12px;
+            font-weight: 700;
+            border: none;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+        }
+        .btn-cancel { background: #F1F5F9; color: #475569; }
+        .btn-confirm { background: var(--gradient-orange); color: #fff; }
+        .btn-danger { background: var(--danger); color: #fff; }
+        .modal-actions button:disabled { opacity: 0.6; cursor: not-allowed; }
 
         /* ==================== EMPTY STATE / OVERLAYS ==================== */
         .empty-state { text-align: center; padding: 40px 20px; color: var(--text-light); }
         .empty-state .icon-box { width: 60px; height: 60px; background: var(--orange-light); border-radius: 18px; display: flex; align-items: center; justify-content: center; font-size: 24px; color: var(--orange-main); margin: 0 auto 16px; }
-        
+        .empty-state h3 { font-size: 14px; color: var(--text-dark); margin-bottom: 6px; }
+        .empty-state p { font-size: 12px; line-height: 1.6; }
+
         .load-more { text-align: center; padding: 16px; }
         .btn-load-more { background: var(--white); color: var(--orange-main); border: 1.5px solid rgba(255, 140, 66, 0.2); padding: 8px 20px; border-radius: 12px; font-size: 12px; font-weight: 700; cursor: pointer; }
 
@@ -327,11 +483,15 @@
         .nav-item i { font-size: 20px; }
         .nav-item.active { color: var(--orange-main); background: var(--orange-light); border-radius: 14px; }
 
-        .toast { position: fixed; top: -100px; left: 50%; transform: translateX(-50%); background: #333; color: white; padding: 10px 20px; border-radius: 10px; font-size: 12px; z-index: 9999; transition: top 0.3s ease; }
+        .toast { position: fixed; top: -100px; left: 50%; transform: translateX(-50%); background: #333; color: white; padding: 10px 20px; border-radius: 10px; font-size: 12px; z-index: 9999; transition: top 0.3s ease; max-width: 90%; text-align: center; line-height: 1.5; }
         .toast.show { top: 20px; }
+        .toast.success { background: #065F46; }
+        .toast.error { background: #991B1B; }
 
         .loading-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: var(--silk-bg); display: flex; flex-direction: column; justify-content: center; align-items: center; z-index: 3000; gap: 12px; }
         .spinner { width: 36px; height: 36px; border: 3px solid var(--orange-light); border-top: 3px solid var(--orange-main); border-radius: 50%; animation: spin 0.8s linear infinite; }
+        .loader-text { font-size: 11px; color: var(--text-light); font-weight: 600; letter-spacing: 0.5px; }
+        .spin-icon { display: inline-block; animation: spin 1s linear infinite; }
         @keyframes spin { to { transform: rotate(360deg); } }
     </style>
 </head>
@@ -342,11 +502,12 @@
         <h2>Access Denied</h2>
         <p>This page is restricted to administrators only.</p>
         <div class="user-email" id="deniedEmail">Not logged in</div>
+        <a href="login.html" class="btn-login"><i class="ri-login-box-line"></i> Sign in as admin</a>
     </div>
 
     <div class="loading-overlay" id="loadingOverlay">
         <div class="spinner"></div>
-        <div class="loader-text">Verifying Admin Access...</div>
+        <div class="loader-text" id="loadingText">Verifying Admin Access...</div>
     </div>
 
     <div class="app-container" id="adminContainer" style="display: none;">
@@ -360,38 +521,59 @@
                     <span class="header-subtitle">All offerwall transactions</span>
                 </div>
             </div>
-            <span class="admin-badge">Admin</span>
+            <div class="header-right">
+                <button class="icon-btn" id="refreshBtn" title="Refresh" aria-label="Refresh">
+                    <i class="ri-refresh-line" id="refreshIcon"></i>
+                </button>
+                <span class="admin-badge">Admin</span>
+            </div>
         </header>
 
         <div class="scroll-content">
+            <div class="notice info" id="noticeInfo">
+                <i class="ri-information-line"></i>
+                <div id="noticeInfoText"></div>
+            </div>
+            <div class="notice warn" id="noticeWarn">
+                <i class="ri-error-warning-line"></i>
+                <div id="noticeWarnText"></div>
+            </div>
+            <div class="notice error" id="noticeError">
+                <i class="ri-close-circle-line"></i>
+                <div>
+                    <div id="noticeErrorText"></div>
+                    <button onclick="retryLoad()">Try again</button>
+                </div>
+            </div>
+
             <section class="stats-section">
                 <div class="stat-card">
-                    <div class="label">Total Transactions</div>
+                    <div class="label">Transactions loaded</div>
                     <div class="value" id="statTotalTx">0</div>
                 </div>
                 <div class="stat-card">
-                    <div class="label">Total Coins Credited</div>
-                    <div class="value success" id="statTotalPaid">0.00</div>
+                    <div class="label">Credited value</div>
+                    <div class="value success" id="statTotalPaid">$0.000000</div>
                 </div>
                 <div class="stat-card">
-                    <div class="label">Pending Review</div>
+                    <div class="label">Pending review</div>
                     <div class="value warning" id="statPending">0</div>
                 </div>
                 <div class="stat-card">
-                    <div class="label">Rejected tasks</div>
+                    <div class="label">Rejected</div>
                     <div class="value danger" id="statRejected">0</div>
                 </div>
                 <div class="stat-card full-width">
-                    <div class="label">Today's Coin Volume</div>
-                    <div class="value" id="statToday">0.00</div>
-                    <div class="trend"><span id="statTodayCount">0</span> tasks verified today</div>
+                    <div class="label">Today's volume</div>
+                    <div class="value" id="statToday">$0.000000</div>
+                    <div class="trend"><span id="statTodayCount">0</span> offer rewards dated today</div>
                 </div>
             </section>
 
             <div class="search-bar">
                 <div class="search-input-wrapper">
                     <i class="ri-search-line"></i>
-                    <input type="text" class="search-input" id="searchInput" placeholder="Search by UID, offer ID, or username..." oninput="handleSearch()">
+                    <input type="text" class="search-input" id="searchInput" placeholder="Search by UID, username, task ID or IP..." oninput="handleSearch()">
                 </div>
             </div>
 
@@ -407,9 +589,10 @@
                     <h3 class="section-title">Transactions</h3>
                     <span class="tx-count" id="txCount">0 records</span>
                 </div>
+                <div class="scope-note" id="scopeNote">Starting scan...</div>
                 <div class="transaction-list" id="transactionList"></div>
                 <div class="load-more" id="loadMoreContainer" style="display: none;">
-                    <button class="btn-load-more" onclick="loadMore()">Load More</button>
+                    <button class="btn-load-more" onclick="showMore()">Load More</button>
                 </div>
             </section>
         </div>
@@ -434,6 +617,45 @@
         </nav>
     </div>
 
+    <!-- APPROVE MODAL -->
+    <div class="modal-backdrop" id="approveModal">
+        <div class="modal-card">
+            <h3>Approve offer</h3>
+            <p>Mark this transaction as completed. Crediting adds the reward to the user's wallet balance.</p>
+            <div class="modal-summary" id="approveSummary"></div>
+            <label class="checkbox" id="approveCreditWrap">
+                <input type="checkbox" id="approveCredit" checked>
+                <span id="approveCreditLabel">Also credit the reward to the user's balance</span>
+            </label>
+            <div class="modal-actions">
+                <button class="btn-cancel" onclick="closeModals()">Cancel</button>
+                <button class="btn-confirm" id="approveConfirm" onclick="confirmApprove()">
+                    <i class="ri-check-line"></i> Approve
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- REJECT MODAL -->
+    <div class="modal-backdrop" id="rejectModal">
+        <div class="modal-card">
+            <h3>Reject offer</h3>
+            <p>Rejected rows stay in the ledger with your reason. Refunding removes the reward from the user's balance.</p>
+            <div class="modal-summary" id="rejectSummary"></div>
+            <textarea id="rejectReason" placeholder="Reason (shown in the audit trail)..."></textarea>
+            <label class="checkbox" id="rejectReverseWrap">
+                <input type="checkbox" id="rejectReverse">
+                <span id="rejectReverseLabel">Also reverse the reward from the user's balance</span>
+            </label>
+            <div class="modal-actions">
+                <button class="btn-cancel" onclick="closeModals()">Cancel</button>
+                <button class="btn-danger" id="rejectConfirm" onclick="confirmReject()">
+                    <i class="ri-close-line"></i> Reject
+                </button>
+            </div>
+        </div>
+    </div>
+
     <div id="toast" class="toast">Message</div>
 
     <script src="https://www.gstatic.com/firebasejs/10.11.1/firebase-app-compat.js"></script>
@@ -454,25 +676,56 @@
         firebase.initializeApp(firebaseConfig);
         const auth = firebase.auth();
         const db = firebase.firestore();
+        const serverTimestamp = () => firebase.firestore.FieldValue.serverTimestamp();
 
         const ADMIN_EMAILS = [
             'beniwealth70@gmail.com',
             'baasituoppor01@gmail.com'
         ];
 
-        let allTransactions = [];
+        // Deep scan: offerwall rows are read with a plain collection-group
+        // query (no where/orderBy) so the page works with or without a
+        // composite index, never drops documents that use a different
+        // timestamp field name, and never hides statuses outside a
+        // hard-coded list. Ordering/stats are computed client-side.
+        const SCAN_PAGE = 300;
+        const SCAN_LIMIT = 3000;   // safety cap for one scan
+        const RENDER_STEP = 50;    // rows revealed per "Load More"
+        const PROBE_LIMIT = 25;    // newest-first probe (needs the index)
+
+        const AMOUNT_KEYS = ['amount', 'payout', 'reward', 'coins', 'points', 'value', 'reward_amount', 'coin'];
+        const TIME_KEYS = ['timestamp', 'createdAt', 'creditedAt', 'completedAt', 'reviewedAt', 'updatedAt', 'date', 'time'];
+
+        let currentUser = null;
+        let isAdmin = false;
+
+        let rows = [];                 // normalized, de-duplicated rows
+        let rowIndex = new Map();      // firestore path -> row
+        let lastScanDoc = null;
+        let scanComplete = false;
+        let scanRunning = false;
+        let loadedPages = 0;
+        let cappedScan = false;
+        let newestProbeOk = true;
+        let probeTimer = null;
+
+        let visibleCount = RENDER_STEP;
         let currentFilter = 'all';
         let searchQuery = '';
-        let lastDoc = null;
-        let isLoading = false;
+        let pendingAction = null;      // { type, path }
 
+        // ==================== AUTH ====================
         auth.onAuthStateChanged((user) => {
             if (user) {
-                if (ADMIN_EMAILS.includes(user.email?.toLowerCase())) {
+                const email = (user.email || '').toLowerCase();
+                if (ADMIN_EMAILS.includes(email)) {
+                    currentUser = user;
+                    isAdmin = true;
                     document.getElementById('adminContainer').style.display = 'flex';
-                    fetchTransactions();
+                    document.getElementById('loadingText').textContent = 'Loading offer transactions...';
+                    bootstrap();
                 } else {
-                    showAccessDenied(user.email);
+                    showAccessDenied(user.email || 'Unknown account');
                     hideLoading();
                 }
             } else {
@@ -481,252 +734,762 @@
             }
         });
 
-        async function fetchTransactions(isLoadMore = false) {
-            if (isLoading) return;
-            isLoading = true;
+        function showAccessDenied(email) {
+            document.getElementById('deniedEmail').textContent = email || 'Unknown profile';
+            document.getElementById('accessDenied').classList.add('show');
+        }
+
+        function hideLoading() {
+            document.getElementById('loadingOverlay').style.display = 'none';
+        }
+
+        // ==================== BOOTSTRAP / LOADING ====================
+        async function bootstrap() {
+            resetState();
+            await scanOffers();
+            hideLoading();
+            startNewestProbe();
+        }
+
+        function resetState() {
+            rows = [];
+            rowIndex = new Map();
+            lastScanDoc = null;
+            scanComplete = false;
+            cappedScan = false;
+            loadedPages = 0;
+            visibleCount = RENDER_STEP;
+            newestProbeOk = true;
+            hideNotice('info');
+            hideNotice('warn');
+            hideNotice('error');
+            render();
+        }
+
+        function retryLoad() {
+            hideNotice('error');
+            bootstrap();
+        }
+
+        /**
+         * Reads every offerwall row with a paginated, unordered
+         * collection-group query. This needs no composite index and
+         * includes rows whatever their status field or timestamp field
+         * is called.
+         */
+        async function scanOffers() {
+            if (scanRunning) return;
+            scanRunning = true;
 
             try {
-                let query = db.collectionGroup('offers')
-                    .where('status', 'in', ['1', '0', 'completed', 'rejected', 'approved', 'pending'])
-                    .orderBy('timestamp', 'desc')
-                    .limit(25);
+                while (!scanComplete && rows.length < SCAN_LIMIT) {
+                    let query = db.collectionGroup('offers').limit(SCAN_PAGE);
+                    if (lastScanDoc) query = query.startAfter(lastScanDoc);
 
-                if (isLoadMore && lastDoc) {
-                    query = query.startAfter(lastDoc);
-                }
+                    const snapshot = await query.get();
 
-                const snapshot = await query.get();
-
-                if (snapshot.empty && !isLoadMore) {
-                    renderEmptyState();
-                    hideLoading();
-                    isLoading = false;
-                    return;
-                }
-
-                const fetchedRows = [];
-                snapshot.forEach(doc => {
-                    const data = doc.data();
-                    const generatedUid = doc.ref.parent.parent ? doc.ref.parent.parent.id : 'Unknown';
-
-                    let finalAmount = 0;
-                    const possibleKeys = [
-                        data.reward, data.amount, data.payout, data.points, 
-                        data.reward_amount, data.coin, data.coins, data.value
-                    ];
-
-                    for (let val of possibleKeys) {
-                        if (val !== undefined && val !== null && val !== '') {
-                            let cleanStr = String(val).replace(/[-+$]/g, '').trim();
-                            let parsed = parseFloat(cleanStr);
-                            if (!isNaN(parsed) && parsed !== 0) {
-                                finalAmount = parsed;
-                                break; 
-                            }
-                        }
+                    if (snapshot.empty) {
+                        scanComplete = true;
+                        break;
                     }
 
-                    let rawStatus = String(data.status || 'pending').toLowerCase();
-                    let cleanStatus = 'pending';
-                    if (rawStatus === '1' || rawStatus === 'completed' || rawStatus === 'approved') {
-                        cleanStatus = 'completed';
-                    } else if (rawStatus === 'rejected' || rawStatus === '2') {
-                        cleanStatus = 'rejected';
+                    snapshot.forEach(doc => mergeDoc(doc));
+                    lastScanDoc = snapshot.docs[snapshot.docs.length - 1];
+                    loadedPages += 1;
+
+                    if (snapshot.docs.length < SCAN_PAGE) {
+                        scanComplete = true;
                     }
 
-                    fetchedRows.push({
-                        id: doc.id, 
-                        userId: data.subId || data.userId || data.uid || generatedUid,
-                        username: data.username || 'user',
-                        offerId: data.offer_id || data.offerId || doc.id,
-                        offerName: data.offer_name || data.offerName || 'Offerwall Task',
-                        amount: finalAmount, 
-                        status: cleanStatus,
-                        ipAddress: data.userIp || data.ipAddress || '—',
-                        country: data.country || 'NG',
-                        timestamp: data.timestamp
-                    });
-                });
+                    render();
 
-                if (isLoadMore) {
-                    allTransactions = [...allTransactions, ...fetchedRows];
-                } else {
-                    allTransactions = fetchedRows;
+                    if (rows.length >= SCAN_LIMIT) {
+                        cappedScan = true;
+                        break;
+                    }
                 }
 
-                lastDoc = snapshot.docs[snapshot.docs.length - 1] || null;
-                
-                // updateStats logic called directly to handle rendering live data
-                updateStats();
-                renderTransactions();
-                
-                document.getElementById('loadMoreContainer').style.display = 
-                    snapshot.docs.length === 25 ? 'block' : 'none';
+                if (scanComplete) cappedScan = false;
+
+                // Beyond the cap the deep scan cannot see the newest rows,
+                // so top them up with a best-effort ordered probe.
+                if (cappedScan) await probeNewest();
 
             } catch (error) {
-                console.error("Firestore loading failure:", error);
-                showToast("Index build processing. Refresh in short order.");
+                console.error('Offer scan failed:', error);
+                handleLoadError(error);
             } finally {
-                isLoading = false;
-                hideLoading();
+                scanRunning = false;
+                render();
             }
         }
 
-        // DYNAMIC MATH: Figures calculate on whatever matches current search queries and chip filters!
-        function updateStats() {
-            // Apply chip filter first
-            let activeDataset = allTransactions;
-            if (currentFilter !== 'all') {
-                activeDataset = activeDataset.filter(t => t.status === currentFilter);
-            }
+        async function handleLoadError(error) {
+            const kind = classifyError(error);
 
-            // Apply text query matching criteria instantly
-            if (searchQuery) {
-                const q = searchQuery.toLowerCase();
-                activeDataset = activeDataset.filter(t => 
-                    t.userId.toLowerCase().includes(q) ||
-                    t.offerId.toLowerCase().includes(q) ||
-                    t.username.toLowerCase().includes(q) ||
-                    t.offerName.toLowerCase().includes(q)
-                );
-            }
-
-            // Recalculate stats based on filtered selection profile
-            const totalTx = activeDataset.length;
-            const totalPaid = activeDataset.reduce((sum, t) => sum + t.amount, 0);
-            const pending = activeDataset.filter(t => t.status === 'pending').length;
-            const rejected = activeDataset.filter(t => t.status === 'rejected').length;
-
-            const now = new Date();
-            const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-            const todayTxs = activeDataset.filter(t => {
-                const txDate = t.timestamp?.toDate ? t.timestamp.toDate() : new Date(t.timestamp || 0);
-                return txDate >= startOfDay;
-            });
-            const todayVolume = todayTxs.reduce((sum, t) => sum + t.amount, 0);
-
-            // Print figures live to UI
-            document.getElementById('statTotalTx').textContent = totalTx;
-            document.getElementById('statTotalPaid').textContent = totalPaid.toFixed(4);
-            document.getElementById('statPending').textContent = pending;
-            document.getElementById('statRejected').textContent = rejected;
-            document.getElementById('statToday').textContent = todayVolume.toFixed(4);
-            document.getElementById('statTodayCount').textContent = todayTxs.length;
-        }
-
-        function renderTransactions() {
-            const container = document.getElementById('transactionList');
-            let filtered = allTransactions;
-
-            if (currentFilter !== 'all') {
-                filtered = filtered.filter(t => t.status === currentFilter);
-            }
-
-            if (searchQuery) {
-                const q = searchQuery.toLowerCase();
-                filtered = filtered.filter(t => 
-                    t.userId.toLowerCase().includes(q) ||
-                    t.offerId.toLowerCase().includes(q) ||
-                    t.username.toLowerCase().includes(q) ||
-                    t.offerName.toLowerCase().includes(q)
-                );
-            }
-
-            document.getElementById('txCount').textContent = `${filtered.length} record${filtered.length !== 1 ? 's' : ''}`;
-
-            if (filtered.length === 0) {
-                renderEmptyState();
+            if (kind === 'permission') {
+                showNotice('error', 'Firestore denied the read (<b>permission-denied</b>). Sign in with an admin account and make ' +
+                    'sure the latest <b>firestore.rules</b> are deployed — the admin Offers page needs the ' +
+                    '<code>match /{path=**}/offers/{offerId}</code> rule to read offer rows across all users.');
+                render();
                 return;
             }
 
-            container.innerHTML = '';
-            filtered.forEach(tx => {
-                const item = document.createElement('div');
-                
-                let borderClass = 'pending-row';
-                let amountClass = 'neutral';
-                if (tx.status === 'completed') { borderClass = 'approved-row'; amountClass = 'success'; }
-                else if (tx.status === 'rejected') { borderClass = 'rejected-row'; amountClass = 'negative'; }
-                
-                const timeStr = tx.timestamp?.toDate ? formatTimeAgo(tx.timestamp) : "Recently";
-                const avatarChar = (tx.username ? tx.username[0] : 'U').toUpperCase();
+            if (kind === 'network') {
+                showNotice('error', 'Could not reach Firestore. Check the connection and try again.');
+                return;
+            }
 
-                item.className = 'transaction-item';
-                item.innerHTML = `
+            showNotice('error', 'Could not load offer transactions: ' + escapeHtml(error && error.message ? error.message : 'unknown error'));
+        }
+
+        function classifyError(error) {
+            const code = (error && (error.code || '')) + '';
+            const message = (error && error.message) || '';
+            if (code.includes('permission-denied') || message.includes('permission-denied') || /insufficient permissions/i.test(message)) return 'permission';
+            if (code.includes('unavailable') || /network|offline|failed to get document/i.test(message)) return 'network';
+            if (code.includes('failed-precondition') || /requires an index/i.test(message)) return 'index';
+            return 'unknown';
+        }
+
+        /** Newest-first top-up, merged into the deep scan. Best effort only. */
+        async function probeNewest() {
+            if (!newestProbeOk) return;
+            try {
+                const snapshot = await db.collectionGroup('offers')
+                    .orderBy('timestamp', 'desc')
+                    .limit(PROBE_LIMIT)
+                    .get();
+                snapshot.forEach(doc => mergeDoc(doc));
+                render();
+            } catch (error) {
+                if (classifyError(error) === 'index') {
+                    newestProbeOk = false;
+                    showNotice('warn', 'Newest-first paging is unavailable because the Firestore index is not deployed. ' +
+                        'Deploy <b>firestore.indexes.json</b> (<code>firebase deploy --only firestore:indexes</code>) to enable it; ' +
+                        'the list below is still complete for everything scanned.');
+                } else if (classifyError(error) === 'permission') {
+                    handleLoadError(error);
+                } else {
+                    console.warn('Newest-first probe failed:', error);
+                }
+            }
+        }
+
+        function startNewestProbe() {
+            if (probeTimer) clearInterval(probeTimer);
+            probeTimer = setInterval(() => {
+                if (document.hidden || !isAdmin) return;
+                if (!document.getElementById('approveModal').classList.contains('show') &&
+                    !document.getElementById('rejectModal').classList.contains('show')) {
+                    probeNewest();
+                }
+            }, 60000);
+        }
+
+        // ==================== NORMALIZATION ====================
+        function mergeDoc(doc) {
+            const data = doc.data() || {};
+            const path = doc.ref.path;
+            if (rowIndex.has(path)) return;
+
+            const parent = doc.ref.parent && doc.ref.parent.parent;
+            const userId = String(data.userId || data.uid || data.subId || data.subid || (parent ? parent.id : '') || '');
+            const amount = pickAmount(data);
+            const time = pickDate(data);
+            const status = normalizeStatus(data.status);
+
+            const row = {
+                path: path,
+                id: doc.id,
+                userId: userId || 'Unknown',
+                username: String(data.username || data.userName || data.name || (userId ? 'user' : 'unknown')),
+                offerId: String(data.offer_id || data.offerId || data.transaction_id || data.transactionId || doc.id || ''),
+                offerName: String(data.offer_name || data.offerName || data.title || data.campaign || 'Offerwall task'),
+                amount: amount.value,
+                amountField: amount.field,
+                status: status,
+                rawStatus: data.status === undefined || data.status === null ? '(missing)' : String(data.status),
+                credited: data.credited === true || data.paid === true || data.rewarded === true,
+                refunded: data.refunded === true,
+                ipAddress: String(data.userIp || data.ipAddress || data.ip || '—'),
+                country: String(data.country || data.countryCode || '—'),
+                when: time.date,
+                whenField: time.field,
+                reason: data.rejectionReason || data.reviewReason || ''
+            };
+
+            rowIndex.set(path, row);
+            rows.push(row);
+        }
+
+        function pickAmount(data) {
+            for (const key of AMOUNT_KEYS) {
+                const raw = data[key];
+                if (raw === undefined || raw === null || raw === '') continue;
+                const value = typeof raw === 'number' ? raw : parseFloat(String(raw).replace(/[^0-9.\-]/g, ''));
+                if (Number.isFinite(value) && value !== 0) {
+                    return { value: Math.abs(value), field: key };
+                }
+            }
+            return { value: 0, field: null };
+        }
+
+        function pickDate(data) {
+            for (const key of TIME_KEYS) {
+                const raw = data[key];
+                if (raw === undefined || raw === null || raw === '') continue;
+                let date = null;
+                if (typeof raw.toDate === 'function') {
+                    try { date = raw.toDate(); } catch (_) { date = null; }
+                } else if (typeof raw === 'number') {
+                    date = new Date(raw < 1e12 ? raw * 1000 : raw);
+                } else if (typeof raw === 'string') {
+                    date = new Date(raw);
+                }
+                if (date && !isNaN(date.getTime())) return { date: date, field: key };
+            }
+            return { date: null, field: null };
+        }
+
+        function normalizeStatus(raw) {
+            const value = String(raw === undefined || raw === null ? '' : raw).trim().toLowerCase();
+            if (['1', 'completed', 'complete', 'approved', 'credited', 'paid', 'success', 'done', 'settled'].includes(value)) return 'completed';
+            if (['2', '3', '-1', 'rejected', 'declined', 'denied', 'chargeback', 'reversed', 'refunded', 'cancelled', 'canceled', 'failed'].includes(value)) return 'rejected';
+            return 'pending';
+        }
+
+        // ==================== STATS ====================
+        function updateStats() {
+            const total = rows.length;
+            const creditedValue = rows
+                .filter(row => row.status === 'completed')
+                .reduce((sum, row) => sum + row.amount, 0);
+            const pending = rows.filter(row => row.status === 'pending').length;
+            const rejected = rows.filter(row => row.status === 'rejected').length;
+
+            const now = new Date();
+            const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+            const todayRows = rows.filter(row => row.when && row.when >= startOfDay);
+            const todayValue = todayRows.reduce((sum, row) => sum + row.amount, 0);
+
+            document.getElementById('statTotalTx').textContent = total.toLocaleString();
+            document.getElementById('statTotalPaid').textContent = formatMoney(creditedValue);
+            document.getElementById('statPending').textContent = pending.toLocaleString();
+            document.getElementById('statRejected').textContent = rejected.toLocaleString();
+            document.getElementById('statToday').textContent = formatMoney(todayValue);
+            document.getElementById('statTodayCount').textContent = todayRows.length.toLocaleString();
+        }
+
+        function updateScopeNote(filteredCount) {
+            const note = document.getElementById('scopeNote');
+            const scanned = rows.length.toLocaleString();
+
+            let scanText;
+            if (scanComplete) {
+                scanText = `Deep scan complete · ${scanned} offer rows read`;
+            } else if (cappedScan) {
+                scanText = `Deep scan stopped at the ${SCAN_LIMIT.toLocaleString()} row safety cap · newest rows topped up separately`;
+            } else {
+                scanText = `Scanning offer rows… ${scanned} read so far (${loadedPages} page${loadedPages === 1 ? '' : 's'})`;
+            }
+
+            const dated = rows.filter(row => row.when).length;
+            const undated = rows.length - dated;
+            let dateNote = '';
+            if (undated > 0) {
+                dateNote = ` · ${undated.toLocaleString()} row${undated === 1 ? '' : 's'} have no usable date field`;
+            }
+
+            const shownWord = filteredCount === 1 ? 'row' : 'rows';
+            note.textContent = `${scanText} · showing ${filteredCount.toLocaleString()} ${shownWord}${dateNote}`;
+        }
+
+        // ==================== FILTER / SEARCH / SORT ====================
+        function getFilteredRows() {
+            let filtered = rows.slice();
+
+            if (currentFilter !== 'all') {
+                filtered = filtered.filter(row => row.status === currentFilter);
+            }
+
+            if (searchQuery) {
+                const q = searchQuery.toLowerCase();
+                filtered = filtered.filter(row =>
+                    row.userId.toLowerCase().includes(q) ||
+                    row.username.toLowerCase().includes(q) ||
+                    row.offerId.toLowerCase().includes(q) ||
+                    row.offerName.toLowerCase().includes(q) ||
+                    row.ipAddress.toLowerCase().includes(q) ||
+                    row.path.toLowerCase().includes(q)
+                );
+            }
+
+            filtered.sort((a, b) => {
+                // Newest first; rows with no date fall to the bottom, then
+                // newest-first ordering by name so the list stays stable.
+                const timeA = a.when ? a.when.getTime() : -Infinity;
+                const timeB = b.when ? b.when.getTime() : -Infinity;
+                if (timeA !== timeB) return timeB - timeA;
+                return a.path < b.path ? 1 : a.path > b.path ? -1 : 0;
+            });
+
+            return filtered;
+        }
+
+        // ==================== RENDER ====================
+        function render() {
+            updateStats();
+            const filtered = getFilteredRows();
+            updateScopeNote(filtered.length);
+
+            const container = document.getElementById('transactionList');
+            const countEl = document.getElementById('txCount');
+            const loadMoreEl = document.getElementById('loadMoreContainer');
+
+            if (filtered.length === 0) {
+                countEl.textContent = '0 records';
+                loadMoreEl.style.display = 'none';
+                container.innerHTML = rows.length === 0
+                    ? `<div class="empty-state">
+                           <div class="icon-box"><i class="ri-shopping-bag-3-line"></i></div>
+                           <h3>No offer transactions yet</h3>
+                           <p>No rows were found in the offerwall ledger. If users have completed offers, check that the postback is writing to <code>users/{uid}/offers</code>.</p>
+                       </div>`
+                    : `<div class="empty-state">
+                           <div class="icon-box"><i class="ri-filter-off-line"></i></div>
+                           <h3>No rows match this view</h3>
+                           <p>${rows.length.toLocaleString()} rows loaded, none match the current filter or search.</p>
+                       </div>`;
+                return;
+            }
+
+            const visible = filtered.slice(0, visibleCount);
+            countEl.textContent = `${filtered.length.toLocaleString()} record${filtered.length === 1 ? '' : 's'}`;
+            loadMoreEl.style.display = filtered.length > visible.length ? 'block' : 'none';
+
+            container.innerHTML = visible.map(row => renderRow(row)).join('');
+        }
+
+        function actionButtons(row, safePath) {
+            if (row.status === 'pending') {
+                return `
+                    <button class="tx-btn approve" data-action="approve" data-path="${safePath}">
+                        <i class="ri-check-line"></i> Approve
+                    </button>
+                    <button class="tx-btn reject" data-action="reject" data-path="${safePath}">
+                        <i class="ri-close-line"></i> Reject
+                    </button>`;
+            }
+            if (row.status === 'completed') {
+                return `
+                    <button class="tx-btn reject" data-action="reject" data-path="${safePath}">
+                        <i class="ri-arrow-go-back-line"></i> Reject &amp; refund
+                    </button>`;
+            }
+            return `
+                <button class="tx-btn approve" data-action="approve" data-path="${safePath}">
+                    <i class="ri-check-line"></i> ${row.credited ? 'Mark completed' : 'Re-approve &amp; credit'}
+                </button>`;
+        }
+
+        function renderRow(row) {
+            const borderClass = row.status === 'completed' ? 'approved-row' : row.status === 'rejected' ? 'rejected-row' : 'pending-row';
+            const amountClass = row.status === 'completed' ? 'success' : row.status === 'rejected' ? 'negative' : 'neutral';
+            const avatar = (row.username || row.userId || 'U').charAt(0).toUpperCase();
+            const uidShort = row.userId.length > 14 ? row.userId.slice(0, 14) + '…' : row.userId;
+            const timeStr = row.when ? formatTimeAgo(row.when) : 'Unknown date';
+            const safePath = escapeHtml(row.path);
+
+            const creditedNote = row.credited
+                ? 'Credited to wallet'
+                : (row.status === 'completed' ? 'Marked completed, wallet not credited by this panel' : 'Not credited');
+
+            return `
+                <div class="transaction-item">
                     <div class="tx-header ${borderClass}">
                         <div class="tx-user">
-                            <div class="tx-avatar">${avatarChar}</div>
+                            <div class="tx-avatar">${escapeHtml(avatar)}</div>
                             <div class="tx-user-info">
-                                <h4>@${escapeHtml(tx.username)}</h4>
-                                <div class="user-id">UID: ${escapeHtml(tx.userId.substring(0, 12))}...</div>
+                                <h4>@${escapeHtml(row.username)}</h4>
+                                <div class="user-id">UID: ${escapeHtml(uidShort)}</div>
                             </div>
                         </div>
                         <div class="tx-amount">
-                            <div class="value ${amountClass}">
-                                ${tx.status === 'rejected' ? '-' : '+'}${tx.amount.toFixed(4)}
-                            </div>
-                            <div class="currency">POINTS</div>
+                            <div class="value ${amountClass}">${row.status === 'rejected' ? '&minus;' : '+'}${escapeHtml(formatMoney(row.amount))}</div>
+                            <div class="currency">Wallet value</div>
                         </div>
                     </div>
                     <div class="tx-details">
                         <div class="tx-detail-row">
                             <span class="label">Task ID</span>
-                            <span class="value">${escapeHtml(tx.offerId)}</span>
+                            <span class="value">${escapeHtml(row.offerId)}</span>
                         </div>
                         <div class="tx-detail-row">
                             <span class="label">Campaign</span>
-                            <span class="value">${escapeHtml(tx.offerName)}</span>
+                            <span class="value">${escapeHtml(row.offerName)}</span>
                         </div>
                         <div class="tx-detail-row">
-                            <span class="label">IP Address</span>
-                            <span class="value ip">${escapeHtml(tx.ipAddress)} (${escapeHtml(tx.country)})</span>
+                            <span class="label">IP (country)</span>
+                            <span class="value ip">${escapeHtml(row.ipAddress)} (${escapeHtml(row.country)})</span>
+                        </div>
+                        <div class="tx-detail-row">
+                            <span class="label">Wallet</span>
+                            <span class="value">${escapeHtml(creditedNote)}</span>
+                        </div>
+                        ${row.reason ? `<div class="tx-detail-row"><span class="label">Reason</span><span class="value">${escapeHtml(row.reason)}</span></div>` : ''}
+                        <div class="tx-detail-row">
+                            <span class="label">Recorded status</span>
+                            <span class="value">${escapeHtml(row.rawStatus)}</span>
                         </div>
                     </div>
                     <div class="tx-footer">
                         <div class="tx-status">
-                            <div class="status-dot ${tx.status}"></div>
-                            <span class="status-text ${tx.status}">${tx.status}</span>
+                            <div class="status-dot ${row.status}"></div>
+                            <span class="status-text ${row.status}">${escapeHtml(row.status)}</span>
                         </div>
-                        <div class="tx-time">${timeStr}</div>
+                        <div class="tx-time">${escapeHtml(timeStr)}</div>
                     </div>
-                `;
-                container.appendChild(item);
-            });
-        }
-
-        function renderEmptyState() {
-            document.getElementById('transactionList').innerHTML = `
-                <div class="empty-state">
-                    <div class="icon-box"><i class="ri-shopping-bag-3-line"></i></div>
-                    <h3>No Transactions Found</h3>
-                    <p>No offer records match this view filter layout setup.</p>
+                    <div class="tx-actions">${actionButtons(row, safePath)}</div>
                 </div>
             `;
         }
 
+        const transactionList = document.getElementById('transactionList');
+        transactionList.addEventListener('click', (event) => {
+            const button = event.target.closest('[data-action]');
+            if (!button || !isAdmin) return;
+            const row = rowIndex.get(button.getAttribute('data-path'));
+            if (!row) {
+                showToast('That row is no longer loaded. Refresh and try again.', 'error');
+                return;
+            }
+            if (button.getAttribute('data-action') === 'approve') openApproveModal(row);
+            else openRejectModal(row);
+        });
+
+        // ==================== ACTIONS ====================
+        async function openApproveModal(row) {
+            pendingAction = { type: 'approve', row: row };
+            const alreadyCredited = row.credited;
+            const balance = await fetchBalance(row.userId);
+
+            const balanceLine = balance === null
+                ? 'Current balance: unavailable'
+                : `Current balance: <b>${escapeHtml(formatMoney(balance))}</b>`;
+            const afterLine = balance === null
+                ? ''
+                : ` &rarr; <b>${escapeHtml(formatMoney(balance + (alreadyCredited ? 0 : row.amount)))}</b> after crediting`;
+
+            document.getElementById('approveSummary').innerHTML = `
+                User <b>@${escapeHtml(row.username)}</b> (${escapeHtml(row.userId)})<br>
+                Reward: <b>${escapeHtml(formatMoney(row.amount))}</b> from <b>${escapeHtml(row.amountField || 'no amount field')}</b><br>
+                ${balanceLine}${afterLine}
+            `;
+
+            // Never double-pay: uncheck automatically when the row already
+            // looks credited or has no amount.
+            const creditBox = document.getElementById('approveCredit');
+            creditBox.checked = !alreadyCredited && row.amount > 0;
+            creditBox.disabled = row.amount <= 0;
+            document.getElementById('approveCreditLabel').textContent = alreadyCredited
+                ? 'Row already marked credited — leave unticked to avoid paying twice'
+                : (row.amount > 0 ? `Credit ${formatMoney(row.amount)} to the user's balance` : 'No amount found on this row, so nothing can be credited');
+
+            document.getElementById('approveModal').classList.add('show');
+        }
+
+        function openRejectModal(row) {
+            pendingAction = { type: 'reject', row: row };
+            const reverseBox = document.getElementById('rejectReverse');
+            reverseBox.checked = row.credited && row.amount > 0;
+            reverseBox.disabled = row.amount <= 0;
+            document.getElementById('rejectReverseLabel').textContent = row.amount > 0
+                ? `Also reverse ${formatMoney(row.amount)} from the user's balance`
+                : 'No amount found on this row, so there is nothing to reverse';
+            document.getElementById('rejectReason').value = '';
+            document.getElementById('rejectSummary').innerHTML = `
+                User <b>@${escapeHtml(row.username)}</b> (${escapeHtml(row.userId)})<br>
+                Reward: <b>${escapeHtml(formatMoney(row.amount))}</b><br>
+                Wallet: <b>${row.credited ? 'credited' : 'not credited'}</b>
+            `;
+            document.getElementById('rejectModal').classList.add('show');
+        }
+
+        function closeModals() {
+            document.getElementById('approveModal').classList.remove('show');
+            document.getElementById('rejectModal').classList.remove('show');
+            pendingAction = null;
+        }
+
+        async function confirmApprove() {
+            if (!pendingAction || pendingAction.type !== 'approve' || !isAdmin) return;
+            const row = pendingAction.row;
+            const credit = document.getElementById('approveCredit').checked;
+
+            setActionBusy('approveConfirm', true, 'Approving...');
+            try {
+                await approveOffer(row, credit);
+                closeModals();
+                showToast(credit ? `Approved and credited ${formatMoney(row.amount)}` : 'Offer approved', 'success');
+                await refreshRow(row.path);
+            } catch (error) {
+                console.error('Approve failed:', error);
+                showToast(friendlyActionError(error, 'Could not approve this offer.'), 'error');
+            } finally {
+                setActionBusy('approveConfirm', false, 'Approve');
+            }
+        }
+
+        async function confirmReject() {
+            if (!pendingAction || pendingAction.type !== 'reject' || !isAdmin) return;
+            const row = pendingAction.row;
+            const reason = document.getElementById('rejectReason').value.trim();
+            const reverse = document.getElementById('rejectReverse').checked;
+
+            if (!reason) {
+                showToast('Please enter a rejection reason', 'error');
+                document.getElementById('rejectReason').focus();
+                return;
+            }
+
+            setActionBusy('rejectConfirm', true, 'Rejecting...');
+            try {
+                const refunded = await rejectOffer(row, reason, reverse);
+                closeModals();
+                showToast(refunded > 0 ? `Offer rejected · ${formatMoney(refunded)} reversed` : 'Offer rejected', 'success');
+                await refreshRow(row.path);
+            } catch (error) {
+                console.error('Reject failed:', error);
+                showToast(friendlyActionError(error, 'Could not reject this offer.'), 'error');
+            } finally {
+                setActionBusy('rejectConfirm', false, 'Reject');
+            }
+        }
+
+        function setActionBusy(buttonId, busy, label) {
+            const button = document.getElementById(buttonId);
+            if (!button) return;
+            button.disabled = busy;
+            button.innerHTML = busy
+                ? `<i class="ri-loader-4-line spin-icon"></i> ${escapeHtml(label)}`
+                : `<i class="ri-${buttonId === 'approveConfirm' ? 'check' : 'close'}-line"></i> ${escapeHtml(label)}`;
+        }
+
+        function friendlyActionError(error, fallback) {
+            const kind = classifyError(error);
+            if (kind === 'permission') return 'Permission denied — your account is not allowed to edit this row. Deploy the latest firestore.rules.';
+            if (kind === 'network') return 'Network error — the change was not saved. Try again.';
+            return (error && error.message) ? error.message : fallback;
+        }
+
+        /**
+         * Approve = mark the ledger row completed and (optionally) credit the
+         * user's wallet. Both writes happen in one transaction, so a row can
+         * never be marked paid without the balance moving (or vice versa).
+         */
+        async function approveOffer(row, credit) {
+            if (row.userId === 'Unknown') throw new Error('This row is not stored under a user, so there is no wallet to credit.');
+            if (credit && !(row.amount > 0)) throw new Error('This row has no reward amount, so there is nothing to credit.');
+
+            const offerRef = db.doc(row.path);
+            const userRef = db.collection('users').doc(row.userId);
+
+            await db.runTransaction(async (transaction) => {
+                const offerSnap = await transaction.get(offerRef);
+                if (!offerSnap.exists) throw new Error('This offer row was deleted by someone else.');
+
+                const data = offerSnap.data() || {};
+                if (data.credited === true) throw new Error('This row is already credited. Reverse it first if you need to change it.');
+
+                if (credit) {
+                    const userSnap = await transaction.get(userRef);
+                    if (!userSnap.exists) throw new Error('User profile ' + row.userId + ' does not exist, so nothing was credited.');
+
+                    const user = userSnap.data() || {};
+                    const balance = Number(user.balance) || 0;
+                    const totalEarned = Number(user.totalEarned) || 0;
+
+                    transaction.update(userRef, {
+                        balance: roundMoney(balance + row.amount),
+                        totalEarned: roundMoney(totalEarned + row.amount),
+                        updatedAt: serverTimestamp()
+                    });
+                }
+
+                transaction.update(offerRef, {
+                    status: 'completed',
+                    credited: !!credit,
+                    creditedAmount: credit ? row.amount : 0,
+                    reviewedAt: serverTimestamp(),
+                    reviewedBy: currentUser.email || currentUser.uid,
+                    rejectionReason: null
+                });
+            });
+        }
+
+        /**
+         * Reject = mark the row rejected with a reason and, when asked,
+         * take the reward back out of the wallet (never below zero).
+         * Returns the amount actually reversed.
+         */
+        async function rejectOffer(row, reason, reverse) {
+            const offerRef = db.doc(row.path);
+            const userRef = row.userId !== 'Unknown' ? db.collection('users').doc(row.userId) : null;
+            let reversed = 0;
+
+            await db.runTransaction(async (transaction) => {
+                const offerSnap = await transaction.get(offerRef);
+                if (!offerSnap.exists) throw new Error('This offer row was deleted by someone else.');
+
+                const data = offerSnap.data() || {};
+
+                if (reverse && userRef) {
+                    const userSnap = await transaction.get(userRef);
+                    if (!userSnap.exists) throw new Error('User profile ' + row.userId + ' does not exist, so nothing was reversed.');
+
+                    const user = userSnap.data() || {};
+                    const balance = Number(user.balance) || 0;
+                    const totalEarned = Number(user.totalEarned) || 0;
+                    reversed = Math.min(row.amount, Math.max(balance, 0));
+
+                    transaction.update(userRef, {
+                        balance: roundMoney(Math.max(balance - reversed, 0)),
+                        totalEarned: roundMoney(Math.max(totalEarned - reversed, 0)),
+                        updatedAt: serverTimestamp()
+                    });
+                }
+
+                transaction.update(offerRef, {
+                    status: 'rejected',
+                    credited: false,
+                    refunded: !!reverse,
+                    refundedAmount: roundMoney(reversed),
+                    rejectionReason: reason,
+                    reviewedAt: serverTimestamp(),
+                    reviewedBy: currentUser.email || currentUser.uid,
+                    previousStatus: data.status === undefined ? null : data.status
+                });
+            });
+
+            return reversed;
+        }
+
+        async function fetchBalance(uid) {
+            if (!uid || uid === 'Unknown') return null;
+            try {
+                const snap = await db.collection('users').doc(uid).get();
+                if (!snap.exists) return null;
+                const data = snap.data() || {};
+                const balance = Number(data.balance);
+                return Number.isFinite(balance) ? balance : 0;
+            } catch (error) {
+                console.warn('Balance lookup failed:', error);
+                return null;
+            }
+        }
+
+        /** Reload a single row from Firestore so the card reflects the change. */
+        async function refreshRow(path) {
+            try {
+                const snap = await db.doc(path).get();
+                const existing = rowIndex.get(path);
+
+                if (!snap.exists) {
+                    if (existing) rowIndex.delete(path);
+                    rows = rows.filter(item => item.path !== path);
+                } else {
+                    if (existing) {
+                        rowIndex.delete(path);
+                        rows = rows.filter(item => item.path !== path);
+                    }
+                    mergeDoc(snap);
+                }
+            } catch (error) {
+                console.warn('Row refresh failed:', error);
+            }
+            render();
+        }
+
+        // ==================== INTERACTION ====================
         function handleSearch() {
             searchQuery = document.getElementById('searchInput').value.trim();
-            updateStats(); // Force figures to instantly update
-            renderTransactions();
+            visibleCount = RENDER_STEP;
+            render();
         }
 
         function setFilter(filter) {
             currentFilter = filter;
+            visibleCount = RENDER_STEP;
             document.querySelectorAll('.filter-chip').forEach(chip => {
                 chip.classList.toggle('active', chip.dataset.filter === filter);
             });
-            updateStats(); // Force figures to instantly update
-            renderTransactions();
+            render();
         }
 
-        function loadMore() {
-            fetchTransactions(true);
+        function showMore() {
+            visibleCount += RENDER_STEP;
+            render();
         }
 
-        function formatTimeAgo(timestamp) {
-            if (!timestamp) return 'Just now';
-            const date = timestamp.toDate();
-            const diffMs = new Date() - date;
+        async function manualRefresh() {
+            if (scanRunning) {
+                showToast('Still loading the current scan…');
+                return;
+            }
+            const icon = document.getElementById('refreshIcon');
+            icon.classList.add('spin-icon');
+            try {
+                resetState();
+                await scanOffers();
+            } catch (error) {
+                handleLoadError(error);
+            } finally {
+                icon.classList.remove('spin-icon');
+            }
+        }
+
+        document.getElementById('refreshBtn').addEventListener('click', manualRefresh);
+
+        // ==================== NOTICES / TOASTS ====================
+        function showNotice(kind, html) {
+            const el = document.getElementById('notice' + kind.charAt(0).toUpperCase() + kind.slice(1));
+            if (!el) return;
+            document.getElementById('notice' + kind.charAt(0).toUpperCase() + kind.slice(1) + 'Text').innerHTML = html;
+            el.classList.add('show');
+        }
+
+        function hideNotice(kind) {
+            const el = document.getElementById('notice' + kind.charAt(0).toUpperCase() + kind.slice(1));
+            if (el) el.classList.remove('show');
+        }
+
+        function showToast(message, type) {
+            const toast = document.getElementById('toast');
+            toast.textContent = message;
+            toast.classList.remove('success', 'error');
+            if (type) toast.classList.add(type);
+            toast.classList.add('show');
+            clearTimeout(showToast._timer);
+            showToast._timer = setTimeout(() => toast.classList.remove('show'), 4200);
+        }
+
+        // ==================== HELPERS ====================
+        function roundMoney(value) {
+            return Math.round((Number(value) || 0) * 1e8) / 1e8;
+        }
+
+        function formatMoney(value) {
+            const number = Number(value);
+            return '$' + (Number.isFinite(number) ? number : 0).toFixed(6);
+        }
+
+        function formatTimeAgo(date) {
+            if (!(date instanceof Date) || isNaN(date.getTime())) return 'Unknown date';
+            const diffMs = Date.now() - date.getTime();
+            if (diffMs < 0) {
+                return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+            }
             const diffMins = Math.floor(diffMs / 60000);
             if (diffMins < 1) return 'Just now';
             if (diffMins < 60) return `${diffMins}m ago`;
@@ -736,25 +1499,12 @@
         }
 
         function escapeHtml(text) {
-            const div = document.createElement('div');
-            div.textContent = text || '';
-            return div.innerHTML;
-        }
-
-        function showAccessDenied(email) {
-            document.getElementById('deniedEmail').textContent = email || 'Unknown profile';
-            document.getElementById('accessDenied').classList.add('show');
-        }
-
-        function hideLoading() { 
-            document.getElementById('loadingOverlay').style.display = 'none'; 
-        }
-        
-        function showToast(msg) {
-            const t = document.getElementById('toast');
-            t.textContent = msg;
-            t.classList.add('show');
-            setTimeout(() => t.classList.remove('show'), 4000);
+            return String(text === undefined || text === null ? '' : text)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
         }
     </script>
 </body>
