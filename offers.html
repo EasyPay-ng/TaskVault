@@ -298,6 +298,58 @@
             text-decoration: none;
         }
 
+        /* ==================== PAUSED ==================== */
+        /* Shown while TaskVaultOffers.enabled is false in
+           js/offers-config.js. The offerwall iframe is never given a
+           src in this state, so nothing is loaded from the partner. */
+        .paused-state {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: var(--white);
+            display: none;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            gap: 14px;
+            padding: 40px;
+            text-align: center;
+            z-index: 70;
+        }
+
+        .paused-state.show {
+            display: flex;
+        }
+
+        .paused-state h3 {
+            font-size: 16px;
+            font-weight: 700;
+            color: var(--text-dark);
+        }
+
+        .paused-state p {
+            font-size: 12px;
+            color: var(--text-light);
+            line-height: 1.6;
+        }
+
+        .paused-state .btn-retry {
+            text-decoration: none;
+            margin-top: 0;
+        }
+
+        .paused-state .btn-retry.secondary {
+            background: var(--orange-light);
+            color: var(--orange-main);
+        }
+
+        .paused-state .paused-icon {
+            background: #FEF3C7;
+            color: #B45309;
+        }
+
         .error-icon {
             width: 64px;
             height: 64px;
@@ -447,6 +499,21 @@
                 </a>
             </div>
 
+            <!-- PAUSED STATE (see js/offers-config.js) -->
+            <div class="paused-state" id="pausedState">
+                <div class="error-icon paused-icon">
+                    <i class="ri-pause-circle-line"></i>
+                </div>
+                <h3>Offers paused temporarily</h3>
+                <p id="pausedText">Offers are paused temporarily while we review the offer wall with our partner. Nothing you already earned is affected.</p>
+                <a class="btn-retry" href="dashboard.html">
+                    <i class="ri-arrow-left-line"></i> Back to Dashboard
+                </a>
+                <a class="btn-retry secondary" href="offer-history.html">
+                    <i class="ri-history-line"></i> View Offer History
+                </a>
+            </div>
+
             <iframe 
                 class="offerwall-iframe" 
                 id="offerwallFrame"
@@ -463,6 +530,11 @@
     <script src="https://www.gstatic.com/firebasejs/10.5.0/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.5.0/firebase-auth-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.5.0/firebase-firestore-compat.js"></script>
+
+    <!-- Offerwall kill-switch. Loaded before the page script so the
+         paused check can run before Firebase reports an auth state. -->
+    <script src="js/offers-config.js"></script>
+    <script src="js/offers-gate.js"></script>
 
     <script>
         const firebaseConfig = {
@@ -488,15 +560,43 @@
         const BITCOTASK_PUBLISHER_ID = 'tbu29ve20maefttxlnv0938gl5syyt';
         const BITCOTASK_BASE_URL = 'https://bitcotasks.com/offerwall';
 
+        // Offers are switched on/off in js/offers-config.js. When paused,
+        // the offerwall URL is never built or loaded and the paused panel
+        // is shown instead. Missing config = open (old behaviour).
+        const OFFERS_ENABLED = !(window.TVOffers && window.TVOffers.enabled === false);
+        const PAUSED_MESSAGE = (window.TVOffers && window.TVOffers.pausedMessage) || '';
+
+        // Show the paused panel straight away rather than waiting for the
+        // auth listener: while paused there is nothing to authenticate
+        // for, and this still renders if the Firebase CDN is slow or
+        // blocked. The listener below only refreshes the balance pill.
+        if (!OFFERS_ENABLED) showPausedState();
+
         // ==================== AUTH & DATA ====================
         // Offerwall rewards are credited to users/{uid}, and firestore.rules
         // refuses anonymous sessions (isUser() excludes them). The old
         // signInAnonymously() fallback therefore always ended in a
         // permission-denied error, so guests now get a sign-in prompt.
         auth.onAuthStateChanged((user) => {
+            if (!OFFERS_ENABLED) {
+                showPausedState();
+                if (user && !user.isAnonymous) {
+                    currentUser = user;
+                    // Keep the balance pill meaningful while offers are paused.
+                    fetchBalanceOnly(user.uid);
+                } else if (user && user.isAnonymous) {
+                    currentUser = null;
+                    auth.signOut().catch((error) => console.warn('Sign-out failed:', error));
+                } else {
+                    currentUser = null;
+                }
+                return;
+            }
+
             if (user && !user.isAnonymous) {
                 currentUser = user;
                 hideSignInState();
+                hidePausedState();
                 fetchUserData(user.uid);
             } else if (user && user.isAnonymous) {
                 currentUser = null;
@@ -507,6 +607,40 @@
                 showSignInState('Sign in to load the offer wall and track the rewards you earn.');
             }
         });
+
+        function showPausedState() {
+            hideLoadingOverlay();
+            hideSignInState();
+            document.getElementById('errorState').classList.remove('show');
+            if (PAUSED_MESSAGE) document.getElementById('pausedText').textContent = PAUSED_MESSAGE;
+
+            // The full-screen button would open the partner offerwall
+            // directly, so it is hidden entirely while paused.
+            const fullBtn = document.getElementById('openFullBtn');
+            if (fullBtn) fullBtn.style.display = 'none';
+
+            document.getElementById('pausedState').classList.add('show');
+        }
+
+        function hidePausedState() {
+            document.getElementById('pausedState').classList.remove('show');
+            const fullBtn = document.getElementById('openFullBtn');
+            if (fullBtn) fullBtn.style.display = '';
+        }
+
+        // Reads only the balance for the header pill — never starts the
+        // offerwall and never creates a profile document.
+        async function fetchBalanceOnly(uid) {
+            try {
+                const doc = await db.collection('users').doc(uid).get();
+                if (doc.exists) {
+                    userData = doc.data();
+                    updateBalanceDisplay(userData.balance || 0);
+                }
+            } catch (error) {
+                console.warn('Balance read failed while offers are paused:', error);
+            }
+        }
 
         function showSignInState(message) {
             hideLoadingOverlay();
@@ -559,12 +693,23 @@
 
         // ==================== START OFFERWALL (open to all plans) ====================
         function startOfferwall() {
+            // Belt and braces: auth state can settle after render, so the
+            // switch is re-checked here before anything touches the partner.
+            if (!OFFERS_ENABLED) {
+                showPausedState();
+                return;
+            }
             loadOfferwall(currentUser.uid);
             startBalanceListener(currentUser.uid);
         }
 
         // ==================== OFFERWALL ====================
         function loadOfferwall(userId) {
+            if (!OFFERS_ENABLED) {
+                showPausedState();
+                return;   // never build or load the offerwall URL while paused
+            }
+
             const iframe = document.getElementById('offerwallFrame');
             const loadingOverlay = document.getElementById('loadingOverlay');
             const errorState = document.getElementById('errorState');
@@ -598,6 +743,11 @@
         }
 
         function reloadOfferwall() {
+            if (!OFFERS_ENABLED) {
+                showPausedState();
+                return;
+            }
+
             const iframe = document.getElementById('offerwallFrame');
             const loadingOverlay = document.getElementById('loadingOverlay');
             const errorState = document.getElementById('errorState');
@@ -621,6 +771,10 @@
 
         // ==================== OPEN FULL OFFERWALL ====================
         function openFullOfferwall() {
+            if (!OFFERS_ENABLED) {
+                showPausedState();
+                return;
+            }
             if (!offerwallUrl) {
                 showToast("Offers still loading, please wait...", "info");
                 return;
