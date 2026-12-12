@@ -389,9 +389,16 @@
         o.value=s.value; o.textContent=s.label;
         sizeSel.appendChild(o);
       });
-      // Defaults
-      pageSel.value='dashboard';
-      sizeSel.value='728x90';
+      // Resolve links through the current catalog, never a slot built from raw URL values.
+      const params=new URLSearchParams(location.search);
+      const slotId=params.get('slot');
+      const slot=TVBanner.getSlotById(slotId);
+      pageSel.value=slot?.page || params.get('page') || (slotId ? '' : 'dashboard');
+      sizeSel.value=slot?.size || params.get('size') || '728x90';
+      if(!pageSel.value || !sizeSel.value){
+        showToast('This placement is unavailable. Choose another page and size.');
+        return;
+      }
       updateFromSelectors();
     }
 
@@ -417,29 +424,6 @@
         };
         grid.appendChild(div);
       });
-      // Pre-select from URL
-      const params=new URLSearchParams(location.search);
-      const preSlot=params.get('slot');
-      const prePage=params.get('page');
-      const preSize=params.get('size');
-      let toSelect=null;
-      if(preSlot) toSelect=TVBanner.getSlotById(preSlot);
-      if(!toSelect && prePage && preSize){
-        toSelect=TVBanner.SLOTS.find(s=>s.page===prePage && s.size===preSize) || {id:prePage+'-'+preSize, page:prePage, size:preSize, label:prePage+' '+preSize, w:728, h:90};
-      }
-      if(toSelect){
-        const el=grid.querySelector(`[data-slot-id="${toSelect.id}"]`);
-        if(el) el.click(); else {
-          selectedSlot=toSelect; selectedPage=toSelect.page; selectedSize=toSelect.size;
-          document.getElementById('pageSelect').value=toSelect.page;
-          document.getElementById('sizeSelect').value=toSelect.size;
-          updateSlotPreview(); renderDurations(); updatePriceBox();
-        }
-      } else {
-        // Default first
-        const first=grid.firstElementChild;
-        if(first) first.click();
-      }
     }
 
     document.getElementById('pageSelect').addEventListener('change', updateFromSelectors);
@@ -448,6 +432,7 @@
     function updateFromSelectors(){
       selectedPage=document.getElementById('pageSelect').value;
       selectedSize=document.getElementById('sizeSelect').value;
+      if(!selectedPage || !selectedSize) return;
       // Try to find matching slot
       let match=TVBanner.SLOTS.find(s=>s.page===selectedPage && s.size===selectedSize);
       if(!match){
@@ -616,7 +601,6 @@
         const snap=await db.collection('bannerPricing').get();
         pricingList=[];
         snap.forEach(doc=> pricingList.push({id:doc.id, ...doc.data()}));
-        renderSlotGrid();
         // If no pricing, show defaults hint — admin hasn't set pricing yet
         if(!pricingList.length){
           document.getElementById('noPricingMsg').innerHTML='<i class="ri-information-line"></i> Admin hasn’t set pricing yet. Default $1 / day will be shown until pricing is configured. Contact admin via <a href="https://wa.me/2348105488427" target="_blank">WhatsApp</a>.';
@@ -636,13 +620,10 @@
             {slotId:null, page:'all', size:'320x50', durationDays:7, price:1.50},
             {slotId:null, page:'all', size:'320x50', durationDays:30, price:5.00},
           ];
-          populateSelectors();
-          renderDurations();
-        } else {
-          populateSelectors();
-          renderDurations();
         }
-      }catch(e){ console.error('pricing load',e); populateSelectors(); renderDurations(); }
+      }catch(e){ console.error('pricing load',e); }
+      renderSlotGrid();
+      populateSelectors();
       document.getElementById('loadingOverlay').style.display='none';
     });
 
