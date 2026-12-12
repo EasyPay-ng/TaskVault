@@ -127,24 +127,69 @@ ruleset, and keep `firestore.indexes.json` deployed (it ships a
 `COLLECTION_GROUP` index on `offers.timestamp`, used for newest-first
 paging).
 
-How the page reads data (why it no longer hides rows):
+Both pages request fresh records from **Firestore**, not a BitcoTasks
+transaction feed. Publish `js/offer-ledger.js` with `admin-offers.html` and
+`offer-history.html`. No payment processing changes are needed.
 
-- It pages through `db.collectionGroup('offers')` **without** `where` or
-  `orderBy` until it reaches the end (3,000-row safety cap). No composite
-  index is required and no document is skipped — an `orderBy('timestamp')`
-  silently drops every row that stores its date under another field name,
-  and a `where('status', 'in', […])` hides statuses that are not on the
-  list (numeric `1`/`0`, `complete`, `credited`, or missing).
-- Status, amount and date are normalised client-side from many possible
-  field names, so rows written by different postback versions all show up.
-- Once the cap is hit, a best-effort `orderBy('timestamp', 'desc')` probe
-  tops the list up with the newest rows.
+- **Admin → Offers** reads the `offers` collection group in pages of 300
+  without a status filter or `orderBy`. The default order is by document
+  path, not transaction date. **Continue scan** retrieves another batch
+  (up to 3,000 per click). While the scan is partial, totals, latest date
+  and search refer only to loaded documents. **Load More** displays more
+  of those documents. A separate newest-first query checks `timestamp`;
+  a missing index doesn't block the scan. A fresh snapshot of the same
+  path replaces the old status and date.
+- **Offer History** pages through the signed-in user's `offers` and legacy
+  `activities` of type `offer`, then sorts by date. It prefers an offer over
+  its activity mirror by transaction or record ID. A user or campaign can
+  have many completions. Missing dates are shown as unknown, not recent.
 
-**Approve** marks the row `completed` and credits the reward to
-`users/{uid}.balance` / `totalEarned` in a single transaction, so a row can
-never be marked paid without the balance moving. **Reject** records a
-reason and (optionally) reverses the reward, clamped at zero so a balance can
-never go negative. Both write `reviewedBy` / `reviewedAt` audit fields.
+### When BitcoTasks has a newer record than TaskVault
+
+1. Pick one **live** transaction in the BitcoTasks app used by `offers.html`.
+   In **Admin → Offers → Check a BitcoTasks transaction**, enter its `subId`
+   (the Firebase UID passed to the wall) and `transId` (not the campaign ID).
+   This reads that user's Firestore records independently of the main scan,
+   including records with generated document IDs. It never sends a postback,
+   modifies a record or credits a wallet.
+2. **Found in Offers:** compare the status and UTC date. Clear search and
+   filters, refresh the user's history, and check the UID. **Activity only:**
+   a legacy activity is not an offer document; check the receiver's ledger
+   write. **No matching ID:** check the original server logs. This result
+   is not proof of non-payment — older rows may lack the transaction ID.
+   A read failure is inconclusive.
+3. The receiver at `https://api.taskvault.name.ng/` runs on a **separate
+   server**, not this static site. For the same transaction, compare the
+   provider delivery log with the server's route, HTTP response and write
+   result. A browser GET does not exercise this endpoint. BitcoTasks sends
+   an HTTP **POST** and expects exactly `ok` (lowercase, no whitespace)
+   within 60 seconds. A redirect, HTML response or error can leave delivery
+   marked failed even if a payment happened. [1](https://bitcotasks.com/documentations)
+4. On that server, verify the signature against the original `subId`,
+   `transId`, unmodified `reward` string and server-only secret per the
+   provider spec. Distinguish test (`debug=1`) from live, credit (`status=1`)
+   from chargeback (`status=2`), and user currency (`reward`) from USD
+   `payout`. [1](https://bitcotasks.com/documentations) Never put a secret,
+   bearer token or service-account key in this site. Check the receiver's
+   write permissions and confirm that valid live events are saved in
+   **Firestore** (project `taskvault-412a0`) at
+   `users/{subId}/offers/{documentId}` with `transId` (or that ID as the
+   document ID), `timestamp` and `status`. Acknowledge only after durable
+   processing. Don't open client write permissions to fix a server-side error.
+5. **Before any resend or backfill**, reconcile the original offer, activity,
+   wallet and reversal records against the server's processing log. Confirm
+   that retries are idempotent by transaction and that a chargeback cannot
+   be applied twice. Restore a missing ledger record separately if the user
+   was already paid. Refreshing a page cannot recover a postback that the
+   external server never saved.
+
+### Manual actions (separate from the read-only check)
+
+**Approve** marks the row `completed` and can optionally credit the reward to
+`users/{uid}.balance` / `totalEarned` in the same transaction. Completed
+value is therefore not a payment receipt. **Reject** records a reason and
+optionally reverses the reward, clamped at zero. Both write `reviewedBy` /
+`reviewedAt` audit fields.
 
 **Residual risk (by design):** the blanket `users/{uid}/{sub=**}` rule still
 lets a user write their own `offers` rows, so treat those rows as *a record

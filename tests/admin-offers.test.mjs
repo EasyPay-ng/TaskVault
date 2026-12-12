@@ -94,13 +94,15 @@ test('offers page does not fake a timeout error for a healthy offerwall', () => 
 
 // ---------------------------------------------------------------- runtime
 
-const MAIN_SCRIPT = (() => {
-  for (const match of adminOffers.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
+function mainScript(page) {
+  const html = read(page);
+  assert.ok(html.indexOf('<script src="js/offer-ledger.js"></script>') >= 0);
+  for (const match of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
     if (/\bsrc\s*=/i.test(match[1] || '')) continue;
     if ((match[2] || '').includes('firebase.initializeApp')) return match[2];
   }
-  throw new Error('admin-offers.html main script not found');
-})();
+  throw new Error(`${page} main script not found`);
+}
 
 function makeDom() {
   const elements = new Map();
@@ -108,10 +110,16 @@ function makeDom() {
   const makeElement = (id) => {
     const classes = new Set();
     const listeners = {};
+    let text = '';
     return {
       id,
       innerHTML: '',
-      textContent: '',
+      get textContent() { return text; },
+      set textContent(value) {
+        text = String(value);
+        this.innerHTML = text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+      },
+      appendChild(child) { this.innerHTML += child.innerHTML; },
       value: '',
       checked: false,
       disabled: false,
@@ -123,20 +131,17 @@ function makeDom() {
         toggle: (name, on) => (on ? classes.add(name) : classes.delete(name)),
         contains: (name) => classes.has(name)
       },
-      addEventListener: (type, handler) => {
-        listeners[type] = handlers(type, handler);
-      },
+      addEventListener(type, handler) { listeners[type] = handler; },
+      dispatch(type) { return listeners[type]({ preventDefault() {} }); },
       focus() {},
       querySelectorAll: () => [],
       _classes: classes
     };
-    function handlers(_type, handler) {
-      return handler;
-    }
   };
 
   const document = {
     hidden: false,
+    addEventListener() {},
     getElementById(id) {
       if (!elements.has(id)) elements.set(id, makeElement(id));
       return elements.get(id);
@@ -154,18 +159,15 @@ function makeHarness(offerDocs, userDocs, options = {}) {
   // The offer documents themselves exist in Firestore; the page's
   // transactions re-read them, so seed them into the fake store.
   for (const doc of offerDocs) store.set(doc.ref.path, { ...doc.data() });
-  const docRefs = new Map();
-
-  const refFor = (path) => {
-    if (!docRefs.has(path)) docRefs.set(path, { path });
-    return docRefs.get(path);
-  };
-
-  const pageQueue = [offerDocs.slice(0, 300)];
-  if (offerDocs.length > 300) pageQueue.push(offerDocs.slice(300));
-  pageQueue.push([]);
-
-  let pageIndex = 0;
+  const requests = [];
+  const refFor = (path) => ({
+    path,
+    collection: (name) => {
+      const collection = `${path}/${name}`;
+      const docs = name === 'offers' ? offerDocs : options.activities || [];
+      return query(collection, docs.filter(doc => doc.ref.path.startsWith(`${collection}/`)));
+    }
+  });
 
   const makeSnapshot = (rows) => ({
     empty: rows.length === 0,
@@ -176,21 +178,29 @@ function makeHarness(offerDocs, userDocs, options = {}) {
     }
   });
 
-  const collectionGroupQuery = {
-    ordered: false,
-    limit() { return this; },
-    startAfter() { return this; },
-    orderBy() { this.ordered = true; return this; },
-    async get() {
-      if (this.ordered && options.probeError) throw options.probeError;
-      const page = pageQueue[Math.min(pageIndex, pageQueue.length - 1)];
-      pageIndex += 1;
-      return makeSnapshot(page);
-    }
-  };
+  // Model independent Firestore queries. Only startAfter advances the cursor;
+  // a newest-first probe must not advance the unordered scan (or vice versa).
+  function query(path, rows, params = {}) {
+    return {
+      limit(count) { return query(path, rows, { ...params, count }); },
+      startAfter(doc) { return query(path, rows, { ...params, after: doc.ref.path }); },
+      orderBy(field) { return query(path, options.probeDocs || [], { ...params, field }); },
+      where(field, op, value) {
+        assert.equal(op, '==');
+        return query(path, rows.filter(doc => doc.data()[field] === value), params);
+      },
+      async get({ source } = {}) {
+        requests.push({ path, source, ...params });
+        if (params.field && options.probeError) throw options.probeError;
+        if (options.fail === path) throw Object.assign(new Error('Offline'), { code: 'unavailable' });
+        const start = params.after ? rows.findIndex(doc => doc.ref.path === params.after) + 1 : 0;
+        return makeSnapshot(rows.slice(start, start + params.count));
+      }
+    };
+  }
 
   const db = {
-    collectionGroup: () => collectionGroupQuery,
+    collectionGroup: (name) => query(name, offerDocs),
     collection: (name) => ({
       doc: (id) => refFor(`${name}/${id}`)
     }),
@@ -246,14 +256,18 @@ function makeHarness(offerDocs, userDocs, options = {}) {
     Promise
   });
 
-  vm.runInContext(MAIN_SCRIPT, context, { filename: 'admin-offers.html' });
+  const page = options.history ? 'offer-history.html' : 'admin-offers.html';
+  vm.runInContext(read('js/offer-ledger.js'), context, { filename: 'js/offer-ledger.js' });
+  vm.runInContext(mainScript(page), context, { filename: page });
 
   return {
     context,
     elements,
     document,
     store,
-    signIn: (email) => authCallback({ email, uid: 'admin-uid' })
+    requests,
+    signIn: (email, uid = 'admin-uid') => authCallback({ email, uid }),
+    signOut: () => authCallback(null)
   };
 }
 
@@ -261,10 +275,10 @@ const flush = async () => {
   for (let i = 0; i < 20; i += 1) await new Promise((resolve) => setImmediate(resolve));
 };
 
-function offerDoc({ uid, id, data }) {
+function offerDoc({ uid, id, data, collection = 'offers' }) {
   return {
     id,
-    ref: { path: `users/${uid}/offers/${id}`, parent: { parent: { id: uid } } },
+    ref: { path: `users/${uid}/${collection}/${id}`, parent: { parent: { id: uid } } },
     data: () => data
   };
 }
@@ -521,4 +535,152 @@ test('deep scan pages past the first 300 rows without losing any', async () => {
   vm.runInContext('showMore()', harness.context);
   // 50 revealed per click, so the page still needs more after one click.
   assert.equal(harness.elements.get('loadMoreContainer').style.display, 'block');
+});
+
+// ---------------------------------------------------------------- BitcoTasks reconciliation
+
+const ADMIN = 'beniwealth70@gmail.com';
+const september = '2026-09-20T12:00:00Z';
+const december = '2026-12-10T09:30:00Z';
+
+async function checkTransaction(harness, uid, transaction) {
+  const el = id => harness.document.getElementById(id);
+  el('checkUid').value = uid;
+  el('checkTx').value = transaction;
+  await el('postbackCheck').dispatch('submit');
+  return el('checkResult').textContent;
+}
+
+test('history pages through both user ledgers before sorting and counts repeated tasks, not mirrors', async () => {
+  const uid = 'member';
+  const task = { subId: uid, offer_id: 'repeatable', status: 1, amount: '0.01', timestamp: september };
+  const offers = Array.from({ length: 200 }, (_, i) => offerDoc({
+    uid, id: `row-${i}`, data: { ...task, transId: `BT-${i}` }
+  }));
+  const activities = offers.map((_, i) => offerDoc({
+    uid, id: `activity-${i}`, collection: 'activities',
+    data: { type: 'offer', transactionId: `BT-${i}`, amount: 999, timestamp: december, status: 2 }
+  }));
+  offers.push(
+    offerDoc({ uid, id: 'dec', data: { ...task, timestamp: null, created_at: String(Date.parse(december) / 1000), transId: 'BT-DEC' } }),
+    offerDoc({ uid, id: 'legacy-a', data: { ...task } }),
+    offerDoc({ uid, id: 'legacy-b', data: { ...task, timestamp: null } }),
+    offerDoc({ uid: 'another', id: 'private', data: { ...task, transId: 'not-mine' } })
+  );
+  activities.push(
+    offerDoc({ uid, id: 'mirror', collection: 'activities', data: { type: 'offer', offerId: 'dec', amount: 999 } }),
+    offerDoc({ uid, id: 'extra', collection: 'activities', data: { type: 'offer', transaction_id: 'BT-NOV', date: '2026-11-30' } }),
+    offerDoc({ uid, id: 'deposit', collection: 'activities', data: { type: 'deposit', amount: 999 } })
+  );
+
+  const h = makeHarness(offers, {}, { history: true, activities });
+  h.signIn('user@example.com', uid);
+  await flush();
+  assert.equal(h.requests.length, 4, 'two pages from each ledger');
+  assert.ok(h.requests.every(r => r.source === 'server' && r.path.startsWith('users/member/')));
+  assert.equal(h.elements.get('totalOffers').textContent, '204');
+  assert.match(h.elements.get('historyNote').textContent, /Dec 2026.*UTC/);
+  assert.equal(h.elements.get('totalEarned').textContent, '$2.030000');
+  assert.equal(h.elements.get('pendingCount').textContent, '1');
+  assert.equal(vm.runInContext('allOffers[0].transactionId', h.context), 'BT-DEC');
+  assert.equal(vm.runInContext('allOffers[1].transactionId', h.context), 'BT-NOV');
+  assert.equal(vm.runInContext('allOffers.at(-1).id', h.context), 'legacy-b');
+  assert.match(h.elements.get('offerList').innerHTML, /TX: BT-DEC/);
+  assert.equal(h.elements.get('historyMore').style.display, 'block');
+  vm.runInContext("setFilter('pending')", h.context);
+  assert.equal(h.elements.get('historyMore').style.display, 'none');
+  assert.match(h.elements.get('offerList').innerHTML, /BT-NOV/);
+  assert.equal(vm.runInContext('formatTimeAgo(null)', h.context), 'Unknown date');
+});
+
+test('an unavailable ledger is not presented as empty, and a refresh uses fresh server data', async () => {
+  const options = { history: true, fail: 'users/member/offers' };
+  const docs = [];
+  const h = makeHarness(docs, {}, options);
+  h.signIn('user@example.com', 'member');
+  await flush();
+  assert.match(h.elements.get('offerList').innerHTML, /Could not load history/);
+  assert.equal(h.elements.get('totalOffers').textContent, '—');
+
+  docs.push(offerDoc({ uid: 'member', id: 'one', data: { transId: 'BT-1', receivedAt: { _seconds: Date.parse(december) / 1000 } } }));
+  options.fail = 'users/member/activities';
+  vm.runInContext('retryFetch()', h.context);
+  await flush();
+  assert.match(h.elements.get('offerList').innerHTML, /BT-1/);
+  assert.match(h.elements.get('historyNote').textContent, /older activity could not be checked/);
+  assert.equal(vm.runInContext('allOffers[0].timestamp.getTime()', h.context), Date.parse(december));
+  h.signOut();
+  vm.runInContext("setFilter('all')", h.context);
+  assert.doesNotMatch(h.elements.get('offerList').innerHTML, /BT-1/);
+});
+
+test('an admin can check a transaction past 3,000 documents and continue the scan without duplicates', async () => {
+  const rows = Array.from({ length: 3000 }, (_, i) => offerDoc({
+    uid: `uid${i}`, id: `old-${i}`, data: { timestamp: september, status: 1 }
+  }));
+  const recent = offerDoc({ uid: 'z', id: 'generated', data: { transId: 'BT-NEW', offer_id: 'PTC', createdAt: String(Date.parse(december)), status: 1 } });
+  const other = offerDoc({ uid: 'z', id: 'undated', data: { status: 2 } });
+  const h = makeHarness([...rows, recent, other], { 'users/z': { balance: 10 } }, {
+    probeError: Object.assign(new Error('Missing index'), { code: 'failed-precondition' })
+  });
+  h.signIn(ADMIN);
+  await flush();
+  assert.match(h.elements.get('scopeNote').textContent, /Partial scan/);
+  assert.match(h.elements.get('latestRecord').textContent, /Sept? 2026/);
+  assert.equal(h.elements.get('scanMore').style.display, 'block');
+  assert.equal(h.requests.filter(r => !r.field).length, 10);
+
+  assert.match(await checkTransaction(h, 'z', 'BT-NEW'), /Found in Offers: completed.*Dec 2026/);
+  assert.equal(h.requests.at(-1).path, 'users/z/offers');
+  assert.match(h.elements.get('latestRecord').textContent, /Dec 2026/);
+  await vm.runInContext('scanOffers()', h.context);
+  assert.equal(h.requests.at(-1).after, rows.at(-1).ref.path);
+  assert.ok(h.requests.every(r => r.source === 'server'));
+  assert.match(h.elements.get('scopeNote').textContent, /Deep scan complete/);
+  assert.equal(h.elements.get('scanMore').style.display, 'none');
+  assert.equal(vm.runInContext('rowIndex.size', h.context), 3002);
+  assert.equal(h.elements.get('statRejected').textContent, '1');
+  vm.runInContext("searchQuery = 'bt-new'; render();", h.context);
+  assert.equal(h.elements.get('txCount').textContent, '1 record');
+  assert.match(h.elements.get('transactionList').innerHTML, /BT-NEW[\s\S]*PTC/);
+  assert.deepEqual(h.store.get('users/z'), { balance: 10 });
+  assert.deepEqual(h.store.get(recent.ref.path), recent.data());
+});
+
+test('newest-first reads replace stale snapshots of the same path instead of ignoring or duplicating them', async () => {
+  const initial = { uid: 'a', id: 'same' };
+  const h = makeHarness([offerDoc({ ...initial, data: { timestamp: september, status: 0 } })], {}, {
+    probeDocs: [offerDoc({ ...initial, data: { timestamp: { seconds: Date.parse(december) / 1000 }, status: 2, transId: 1234 } })]
+  });
+  h.signIn(ADMIN);
+  await flush();
+  await vm.runInContext('probeNewest()', h.context);
+  assert.equal(h.elements.get('statTotalTx').textContent, '1');
+  assert.equal(h.elements.get('statPending').textContent, '0');
+  assert.equal(h.elements.get('statRejected').textContent, '1');
+  assert.match(h.elements.get('latestRecord').textContent, /Dec 2026/);
+  assert.match(h.elements.get('transactionList').innerHTML, /1234/);
+});
+
+test('postback check distinguishes missing, activity-only, unknown and unauthorized; it never pays or posts', async () => {
+  const options = { activities: [
+    offerDoc({ uid: 'u', id: 'act', collection: 'activities', data: { type: 'offer', transaction_id: 'BT-ACT' } })
+  ] };
+  const doc = offerDoc({ uid: 'u', id: 'record', data: { subId: 'u', offer_id: 'task', transId: 'BT-1' } });
+  const h = makeHarness([doc], { 'users/u': { balance: 5 } }, options);
+  const before = new Map(h.store);
+  h.signIn('not-an-admin@example.com');
+  await checkTransaction(h, 'u', 'BT-1');
+  assert.equal(h.requests.length, 0);
+  h.signIn(ADMIN);
+  await flush();
+  assert.match(await checkTransaction(h, 'u', 'record'), /Found in Offers/);
+  assert.match(await checkTransaction(h, 'u', 'BT-ACT'), /activity only/);
+  assert.match(await checkTransaction(h, 'u', 'task'), /task ID only/);
+  assert.match(await checkTransaction(h, 'other-user', 'BT-1'), /No matching/);
+  assert.match(await checkTransaction(h, 'bad/path', 'BT-1'), /not a document path/);
+  options.fail = 'users/u/offers';
+  assert.match(await checkTransaction(h, 'u', 'BT-1'), /Could not verify/);
+  assert.deepEqual(h.store, before);
+  assert.doesNotMatch(adminOffers, /fetch\s*\(|XMLHttpRequest/);
 });

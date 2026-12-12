@@ -291,6 +291,17 @@
             color: inherit;
         }
 
+        .ledger-check { margin: 0 20px 12px; padding: 12px 14px; background: white; border-radius: 14px; box-shadow: var(--shadow-sm); font-size: 11px; }
+        .ledger-check summary { cursor: pointer; font-weight: 700; color: var(--orange-dark); }
+        .ledger-check p { line-height: 1.55; color: var(--text-dark); margin: 8px 0; overflow-wrap: anywhere; }
+        .ledger-check #latestRecord { margin: 0 0 6px; }
+        .ledger-check label { display: block; font-weight: 600; margin-top: 8px; }
+        .ledger-check input { margin-top: 4px; font-family: monospace; padding-left: 10px; }
+        .ledger-check button { margin-top: 10px; }
+        .ledger-check #checkResult { font-weight: 600; margin-bottom: 0; }
+        .ledger-check #checkResult:empty { display: none; }
+        #scanMore { display: none; width: 100%; margin-bottom: 12px; }
+
         /* ==================== SEARCH & FILTER ==================== */
         .search-bar { padding: 0 20px 10px; }
         .search-input-wrapper { position: relative; display: flex; align-items: center; }
@@ -360,6 +371,7 @@
         .tx-detail-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 4px 0; font-size: 10px; }
         .tx-detail-row .label { color: var(--text-light); flex-shrink: 0; }
         .tx-detail-row .value { color: var(--text-dark); font-weight: 600; font-family: monospace; text-align: right; overflow: hidden; text-overflow: ellipsis; }
+        .tx-detail-row .value.identifier { overflow-wrap: anywhere; }
         .tx-detail-row .value.ip { background: var(--orange-light); color: var(--orange-main); padding: 2px 6px; border-radius: 6px; }
 
         .tx-footer { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; padding-top: 10px; border-top: 1px solid rgba(0,0,0,0.04); gap: 8px; }
@@ -518,7 +530,7 @@
                 </a>
                 <div class="header-info">
                     <span class="header-title">Offerwall TX</span>
-                    <span class="header-subtitle">All offerwall transactions</span>
+                    <span class="header-subtitle">TaskVault offer records</span>
                 </div>
             </div>
             <div class="header-right">
@@ -552,7 +564,7 @@
                     <div class="value" id="statTotalTx">0</div>
                 </div>
                 <div class="stat-card">
-                    <div class="label">Credited value</div>
+                    <div class="label">Completed value</div>
                     <div class="value success" id="statTotalPaid">$0.000000</div>
                 </div>
                 <div class="stat-card">
@@ -570,10 +582,29 @@
                 </div>
             </section>
 
+            <section class="ledger-check">
+                <p id="latestRecord"></p>
+                <details>
+                    <summary>Check a BitcoTasks transaction</summary>
+                    <form id="postbackCheck" autocomplete="off">
+                        <p>Check this user's Firestore records, including rows outside the current scan. This does not send a postback or change the wallet.</p>
+                        <label>User ID (subId)
+                            <input class="search-input" id="checkUid" required maxlength="128" autocapitalize="off" spellcheck="false">
+                        </label>
+                        <label>Transaction ID (transId)
+                            <input class="search-input" id="checkTx" required maxlength="256" autocapitalize="off" spellcheck="false">
+                        </label>
+                        <button type="submit" class="btn-load-more" id="checkBtn">Check records</button>
+                        <p id="checkResult" role="status"></p>
+                        <p>Missing a record? Check BitcoTasks delivery to <code>https://api.taskvault.name.ng/</code> and the server write to <code>users/{subId}/offers</code>. Verify prior payments before any resend.</p>
+                    </form>
+                </details>
+            </section>
+
             <div class="search-bar">
                 <div class="search-input-wrapper">
                     <i class="ri-search-line"></i>
-                    <input type="text" class="search-input" id="searchInput" placeholder="Search by UID, username, task ID or IP..." oninput="handleSearch()">
+                    <input type="text" class="search-input" id="searchInput" aria-label="Search loaded offers" placeholder="Search transaction ID, UID or task" oninput="handleSearch()">
                 </div>
             </div>
 
@@ -590,6 +621,7 @@
                     <span class="tx-count" id="txCount">0 records</span>
                 </div>
                 <div class="scope-note" id="scopeNote">Starting scan...</div>
+                <button class="btn-load-more" id="scanMore" onclick="scanOffers()">Continue scan</button>
                 <div class="transaction-list" id="transactionList"></div>
                 <div class="load-more" id="loadMoreContainer" style="display: none;">
                     <button class="btn-load-more" onclick="showMore()">Load More</button>
@@ -662,6 +694,7 @@
     <script src="https://www.gstatic.com/firebasejs/10.11.1/firebase-auth-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.11.1/firebase-firestore-compat.js"></script>
 
+    <script src="js/offer-ledger.js"></script>
     <script>
         const firebaseConfig = {
             apiKey: "AIzaSyAv6QCpopa0Q77AVTyjU5cqJEIKIE9OVTs",
@@ -689,23 +722,19 @@
         // timestamp field name, and never hides statuses outside a
         // hard-coded list. Ordering/stats are computed client-side.
         const SCAN_PAGE = 300;
-        const SCAN_LIMIT = 3000;   // safety cap for one scan
-        const RENDER_STEP = 50;    // rows revealed per "Load More"
-        const PROBE_LIMIT = 25;    // newest-first probe (needs the index)
-
-        const AMOUNT_KEYS = ['amount', 'payout', 'reward', 'coins', 'points', 'value', 'reward_amount', 'coin'];
-        const TIME_KEYS = ['timestamp', 'createdAt', 'creditedAt', 'completedAt', 'reviewedAt', 'updatedAt', 'date', 'time'];
+        const PAGES_PER_SCAN = 10; // bound the reads per click, not the entire history
+        const RENDER_STEP = 50;   // rows revealed per "Load More"
+        const { pickAmount, pickDate, formatUTC, normalizeStatus } = OfferLedger;
 
         let currentUser = null;
         let isAdmin = false;
 
-        let rows = [];                 // normalized, de-duplicated rows
-        let rowIndex = new Map();      // firestore path -> row
+        let rowIndex = new Map();      // firestore path -> latest version of the row
         let lastScanDoc = null;
         let scanComplete = false;
         let scanRunning = false;
         let loadedPages = 0;
-        let cappedScan = false;
+        let scanFailed = false;
         let newestProbeOk = true;
         let probeTimer = null;
 
@@ -721,6 +750,7 @@
                 if (ADMIN_EMAILS.includes(email)) {
                     currentUser = user;
                     isAdmin = true;
+                    document.getElementById('accessDenied').classList.remove('show');
                     document.getElementById('adminContainer').style.display = 'flex';
                     document.getElementById('loadingText').textContent = 'Loading offer transactions...';
                     bootstrap();
@@ -735,6 +765,13 @@
         });
 
         function showAccessDenied(email) {
+            isAdmin = false;
+            currentUser = null;
+            clearInterval(probeTimer);
+            document.getElementById('adminContainer').style.display = 'none';
+            document.getElementById('checkUid').value = '';
+            document.getElementById('checkTx').value = '';
+            document.getElementById('checkResult').textContent = '';
             document.getElementById('deniedEmail').textContent = email || 'Unknown profile';
             document.getElementById('accessDenied').classList.add('show');
         }
@@ -748,15 +785,16 @@
             resetState();
             await scanOffers();
             hideLoading();
-            startNewestProbe();
+            if (isAdmin) startNewestProbe();
         }
 
         function resetState() {
-            rows = [];
             rowIndex = new Map();
             lastScanDoc = null;
+            scanRunning = false;
             scanComplete = false;
-            cappedScan = false;
+            scanFailed = false;
+            document.getElementById('checkResult').textContent = '';
             loadedPages = 0;
             visibleCount = RENDER_STEP;
             newestProbeOk = true;
@@ -771,56 +809,39 @@
             bootstrap();
         }
 
-        /**
-         * Reads every offerwall row with a paginated, unordered
-         * collection-group query. This needs no composite index and
-         * includes rows whatever their status field or timestamp field
-         * is called.
-         */
+        // Resume from the last unordered page, never from the newest-first
+        // query. A transaction may have no timestamp or sort late by UID.
         async function scanOffers() {
-            if (scanRunning) return;
+            if (!isAdmin || scanRunning || scanComplete) return;
+            const scan = rowIndex;
             scanRunning = true;
-
+            render();
             try {
-                while (!scanComplete && rows.length < SCAN_LIMIT) {
+                for (let page = 0; page < PAGES_PER_SCAN; page++) {
                     let query = db.collectionGroup('offers').limit(SCAN_PAGE);
                     if (lastScanDoc) query = query.startAfter(lastScanDoc);
+                    const snapshot = await query.get({ source: 'server' });
+                    if (!isAdmin || scan !== rowIndex) return;
 
-                    const snapshot = await query.get();
-
-                    if (snapshot.empty) {
-                        scanComplete = true;
-                        break;
-                    }
-
-                    snapshot.forEach(doc => mergeDoc(doc));
-                    lastScanDoc = snapshot.docs[snapshot.docs.length - 1];
+                    snapshot.forEach(mergeDoc);
                     loadedPages += 1;
-
                     if (snapshot.docs.length < SCAN_PAGE) {
                         scanComplete = true;
-                    }
-
-                    render();
-
-                    if (rows.length >= SCAN_LIMIT) {
-                        cappedScan = true;
                         break;
                     }
+                    lastScanDoc = snapshot.docs[snapshot.docs.length - 1];
+                    render();
                 }
-
-                if (scanComplete) cappedScan = false;
-
-                // Beyond the cap the deep scan cannot see the newest rows,
-                // so top them up with a best-effort ordered probe.
-                if (cappedScan) await probeNewest();
-
+                if (!scanComplete) await probeNewest();
             } catch (error) {
-                console.error('Offer scan failed:', error);
+                if (!isAdmin || scan !== rowIndex) return;
+                scanFailed = true;
                 handleLoadError(error);
             } finally {
-                scanRunning = false;
-                render();
+                if (scan === rowIndex) {
+                    scanRunning = false;
+                    render();
+                }
             }
         }
 
@@ -854,24 +875,27 @@
 
         /** Newest-first top-up, merged into the deep scan. Best effort only. */
         async function probeNewest() {
-            if (!newestProbeOk) return;
+            if (!isAdmin || !newestProbeOk) return;
+            const scan = rowIndex;
             try {
                 const snapshot = await db.collectionGroup('offers')
                     .orderBy('timestamp', 'desc')
-                    .limit(PROBE_LIMIT)
-                    .get();
-                snapshot.forEach(doc => mergeDoc(doc));
+                    .limit(RENDER_STEP)
+                    .get({ source: 'server' });
+                if (!isAdmin || scan !== rowIndex) return;
+                snapshot.forEach(mergeDoc);
+                hideNotice('warn');
                 render();
             } catch (error) {
+                if (!isAdmin || scan !== rowIndex) return;
                 if (classifyError(error) === 'index') {
                     newestProbeOk = false;
-                    showNotice('warn', 'Newest-first paging is unavailable because the Firestore index is not deployed. ' +
-                        'Deploy <b>firestore.indexes.json</b> (<code>firebase deploy --only firestore:indexes</code>) to enable it; ' +
-                        'the list below is still complete for everything scanned.');
+                    showNotice('warn', 'Newest-first updates need the Firestore index. Deploy <b>firestore.indexes.json</b> ' +
+                        '(<code>firebase deploy --only firestore:indexes</code>). You can still finish the scan or check an individual transaction.');
                 } else if (classifyError(error) === 'permission') {
                     handleLoadError(error);
                 } else {
-                    console.warn('Newest-first probe failed:', error);
+                    showNotice('warn', 'Could not check for newer records. Refresh to try again.');
                 }
             }
         }
@@ -879,7 +903,7 @@
         function startNewestProbe() {
             if (probeTimer) clearInterval(probeTimer);
             probeTimer = setInterval(() => {
-                if (document.hidden || !isAdmin) return;
+                if (document.hidden || !isAdmin || scanRunning) return;
                 if (!document.getElementById('approveModal').classList.contains('show') &&
                     !document.getElementById('rejectModal').classList.contains('show')) {
                     probeNewest();
@@ -891,7 +915,6 @@
         function mergeDoc(doc) {
             const data = doc.data() || {};
             const path = doc.ref.path;
-            if (rowIndex.has(path)) return;
 
             const parent = doc.ref.parent && doc.ref.parent.parent;
             const userId = String(data.userId || data.uid || data.subId || data.subid || (parent ? parent.id : '') || '');
@@ -904,7 +927,8 @@
                 id: doc.id,
                 userId: userId || 'Unknown',
                 username: String(data.username || data.userName || data.name || (userId ? 'user' : 'unknown')),
-                offerId: String(data.offer_id || data.offerId || data.transaction_id || data.transactionId || doc.id || ''),
+                transactionId: OfferLedger.transactionId(data),
+                offerId: String(data.offer_id || data.offerId || ''),
                 offerName: String(data.offer_name || data.offerName || data.title || data.campaign || 'Offerwall task'),
                 amount: amount.value,
                 amountField: amount.field,
@@ -919,48 +943,72 @@
                 reason: data.rejectionReason || data.reviewReason || ''
             };
 
+            // A later postback can change the status/date of a known record.
             rowIndex.set(path, row);
-            rows.push(row);
         }
 
-        function pickAmount(data) {
-            for (const key of AMOUNT_KEYS) {
-                const raw = data[key];
-                if (raw === undefined || raw === null || raw === '') continue;
-                const value = typeof raw === 'number' ? raw : parseFloat(String(raw).replace(/[^0-9.\-]/g, ''));
-                if (Number.isFinite(value) && value !== 0) {
-                    return { value: Math.abs(value), field: key };
-                }
+        // ==================== READ-ONLY POSTBACK CHECK ====================
+        // A delivery can be in a later scan page, use a generated document ID,
+        // or be logged only as an activity. Check just the specified user.
+        async function checkPostback(event) {
+            event.preventDefault();
+            const button = document.getElementById('checkBtn');
+            if (!isAdmin || button.disabled) return;
+            const scan = rowIndex;
+            const isCurrent = () => isAdmin && scan === rowIndex;
+            const uidInput = document.getElementById('checkUid');
+            const txInput = document.getElementById('checkTx');
+            const uid = uidInput.value.trim();
+            const tx = txInput.value.trim();
+            const result = document.getElementById('checkResult');
+            if (!uid || uid.includes('/') || !tx) {
+                result.textContent = 'Enter a user ID and transaction ID, not a document path.';
+                return;
             }
-            return { value: 0, field: null };
-        }
 
-        function pickDate(data) {
-            for (const key of TIME_KEYS) {
-                const raw = data[key];
-                if (raw === undefined || raw === null || raw === '') continue;
-                let date = null;
-                if (typeof raw.toDate === 'function') {
-                    try { date = raw.toDate(); } catch (_) { date = null; }
-                } else if (typeof raw === 'number') {
-                    date = new Date(raw < 1e12 ? raw * 1000 : raw);
-                } else if (typeof raw === 'string') {
-                    date = new Date(raw);
+            button.disabled = uidInput.disabled = txInput.disabled = true;
+            result.textContent = 'Checking Firestore…';
+            try {
+                const user = db.collection('users').doc(uid);
+                let taskMatch = false;
+                for (const source of ['offers', 'activities']) {
+                    for await (const doc of OfferLedger.userDocuments(user, source)) {
+                        if (!isCurrent()) return;
+                        const data = doc.data() || {};
+                        if (tx !== doc.id && tx !== OfferLedger.transactionId(data)) {
+                            if (tx === String(data.offer_id || data.offerId || '')) taskMatch = true;
+                            continue;
+                        }
+                        const details = `${normalizeStatus(data.status)} · ${formatUTC(pickDate(data).date)}`;
+                        if (source === 'offers') {
+                            mergeDoc(doc);
+                            render();
+                            result.textContent = `Found in Offers: ${details}. This record is included in the loaded list.`;
+                        } else {
+                            result.textContent = `Found in activity only: ${details}. No matching offer record for this user.`;
+                        }
+                        return;
+                    }
                 }
-                if (date && !isNaN(date.getTime())) return { date: date, field: key };
+                if (!isCurrent()) return;
+                result.textContent = taskMatch
+                    ? 'No matching transaction ID. This value appears as a task ID only. Check how the server stores transId.'
+                    : 'No matching transaction or document ID in this user’s offers or offer activity.';
+            } catch (error) {
+                if (isCurrent()) result.textContent = 'Could not verify this transaction. Firestore could not be read. Try again.';
+            } finally {
+                button.disabled = uidInput.disabled = txInput.disabled = false;
             }
-            return { date: null, field: null };
         }
 
-        function normalizeStatus(raw) {
-            const value = String(raw === undefined || raw === null ? '' : raw).trim().toLowerCase();
-            if (['1', 'completed', 'complete', 'approved', 'credited', 'paid', 'success', 'done', 'settled'].includes(value)) return 'completed';
-            if (['2', '3', '-1', 'rejected', 'declined', 'denied', 'chargeback', 'reversed', 'refunded', 'cancelled', 'canceled', 'failed'].includes(value)) return 'rejected';
-            return 'pending';
-        }
+        const checkForm = document.getElementById('postbackCheck');
+        checkForm.addEventListener('submit', checkPostback);
+        checkForm.addEventListener('input', () => {
+            document.getElementById('checkResult').textContent = '';
+        });
 
         // ==================== STATS ====================
-        function updateStats() {
+        function updateStats(rows) {
             const total = rows.length;
             const creditedValue = rows
                 .filter(row => row.status === 'completed')
@@ -970,7 +1018,8 @@
 
             const now = new Date();
             const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-            const todayRows = rows.filter(row => row.when && row.when >= startOfDay);
+            const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+            const todayRows = rows.filter(row => row.when && row.when >= startOfDay && row.when < tomorrow);
             const todayValue = todayRows.reduce((sum, row) => sum + row.amount, 0);
 
             document.getElementById('statTotalTx').textContent = total.toLocaleString();
@@ -981,32 +1030,36 @@
             document.getElementById('statTodayCount').textContent = todayRows.length.toLocaleString();
         }
 
-        function updateScopeNote(filteredCount) {
-            const note = document.getElementById('scopeNote');
+        function updateScopeNote(rows, filteredCount) {
             const scanned = rows.length.toLocaleString();
-
             let scanText;
             if (scanComplete) {
                 scanText = `Deep scan complete · ${scanned} offer rows read`;
-            } else if (cappedScan) {
-                scanText = `Deep scan stopped at the ${SCAN_LIMIT.toLocaleString()} row safety cap · newest rows topped up separately`;
+            } else if (scanFailed) {
+                scanText = `Scan failed · ${scanned} rows loaded. Results may be incomplete.`;
+            } else if (!scanRunning && loadedPages) {
+                scanText = `Partial scan · totals and search cover only the ${scanned} loaded rows. Newer offers may be on later pages.`;
             } else {
-                scanText = `Scanning offer rows… ${scanned} read so far (${loadedPages} page${loadedPages === 1 ? '' : 's'})`;
+                scanText = `Scanning offer rows… ${scanned} read so far`;
             }
-
-            const dated = rows.filter(row => row.when).length;
-            const undated = rows.length - dated;
-            let dateNote = '';
-            if (undated > 0) {
-                dateNote = ` · ${undated.toLocaleString()} row${undated === 1 ? '' : 's'} have no usable date field`;
+            let latest = null;
+            let undated = 0;
+            for (const { when } of rows) {
+                if (!when) undated++;
+                else if (!latest || when > latest) latest = when;
             }
-
-            const shownWord = filteredCount === 1 ? 'row' : 'rows';
-            note.textContent = `${scanText} · showing ${filteredCount.toLocaleString()} ${shownWord}${dateNote}`;
+            document.getElementById('latestRecord').textContent = latest
+                ? `Latest date in loaded offers: ${formatUTC(latest)}`
+                : 'No dated offer loaded';
+            const more = document.getElementById('scanMore');
+            more.textContent = `Continue scan (up to ${(SCAN_PAGE * PAGES_PER_SCAN).toLocaleString()} more)`;
+            more.style.display = !scanComplete && !scanRunning && !scanFailed && loadedPages ? 'block' : 'none';
+            const dateNote = undated ? ` · ${undated.toLocaleString()} without a usable date` : '';
+            document.getElementById('scopeNote').textContent = `${scanText} · ${filteredCount.toLocaleString()} matching${dateNote}`;
         }
 
         // ==================== FILTER / SEARCH / SORT ====================
-        function getFilteredRows() {
+        function getFilteredRows(rows) {
             let filtered = rows.slice();
 
             if (currentFilter !== 'all') {
@@ -1018,6 +1071,7 @@
                 filtered = filtered.filter(row =>
                     row.userId.toLowerCase().includes(q) ||
                     row.username.toLowerCase().includes(q) ||
+                    row.transactionId.toLowerCase().includes(q) ||
                     row.offerId.toLowerCase().includes(q) ||
                     row.offerName.toLowerCase().includes(q) ||
                     row.ipAddress.toLowerCase().includes(q) ||
@@ -1039,9 +1093,10 @@
 
         // ==================== RENDER ====================
         function render() {
-            updateStats();
-            const filtered = getFilteredRows();
-            updateScopeNote(filtered.length);
+            const rows = [...rowIndex.values()];
+            updateStats(rows);
+            const filtered = getFilteredRows(rows);
+            updateScopeNote(rows, filtered.length);
 
             const container = document.getElementById('transactionList');
             const countEl = document.getElementById('txCount');
@@ -1050,6 +1105,10 @@
             if (filtered.length === 0) {
                 countEl.textContent = '0 records';
                 loadMoreEl.style.display = 'none';
+                if (!rows.length && !scanComplete) {
+                    container.innerHTML = '';
+                    return;
+                }
                 container.innerHTML = rows.length === 0
                     ? `<div class="empty-state">
                            <div class="icon-box"><i class="ri-shopping-bag-3-line"></i></div>
@@ -1122,9 +1181,13 @@
                     </div>
                     <div class="tx-details">
                         <div class="tx-detail-row">
-                            <span class="label">Task ID</span>
-                            <span class="value">${escapeHtml(row.offerId)}</span>
+                            <span class="label">${row.transactionId ? 'Transaction ID' : 'Record ID'}</span>
+                            <span class="value identifier">${escapeHtml(row.transactionId || row.id)}</span>
                         </div>
+                        ${row.offerId && row.offerId !== (row.transactionId || row.id) ? `<div class="tx-detail-row">
+                            <span class="label">Task ID</span>
+                            <span class="value identifier">${escapeHtml(row.offerId)}</span>
+                        </div>` : ''}
                         <div class="tx-detail-row">
                             <span class="label">Campaign</span>
                             <span class="value">${escapeHtml(row.offerName)}</span>
@@ -1392,19 +1455,9 @@
         /** Reload a single row from Firestore so the card reflects the change. */
         async function refreshRow(path) {
             try {
-                const snap = await db.doc(path).get();
-                const existing = rowIndex.get(path);
-
-                if (!snap.exists) {
-                    if (existing) rowIndex.delete(path);
-                    rows = rows.filter(item => item.path !== path);
-                } else {
-                    if (existing) {
-                        rowIndex.delete(path);
-                        rows = rows.filter(item => item.path !== path);
-                    }
-                    mergeDoc(snap);
-                }
+                const snap = await db.doc(path).get({ source: 'server' });
+                if (snap.exists) mergeDoc(snap);
+                else rowIndex.delete(path);
             } catch (error) {
                 console.warn('Row refresh failed:', error);
             }
@@ -1488,14 +1541,14 @@
             if (!(date instanceof Date) || isNaN(date.getTime())) return 'Unknown date';
             const diffMs = Date.now() - date.getTime();
             if (diffMs < 0) {
-                return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+                return formatUTC(date);
             }
             const diffMins = Math.floor(diffMs / 60000);
             if (diffMins < 1) return 'Just now';
             if (diffMins < 60) return `${diffMins}m ago`;
             const diffHours = Math.floor(diffMins / 60);
             if (diffHours < 24) return `${diffHours}h ago`;
-            return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+            return formatUTC(date);
         }
 
         function escapeHtml(text) {
