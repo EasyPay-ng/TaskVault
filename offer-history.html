@@ -144,7 +144,7 @@
             flex-direction: column;
         }
 
-        .filter-btn {
+        .refresh-btn {
             width: 36px;
             height: 36px;
             border-radius: 10px;
@@ -159,12 +159,7 @@
             transition: all 0.3s ease;
         }
 
-        .filter-btn:hover {
-            background: var(--orange-main);
-            color: white;
-        }
-
-        .filter-btn.active {
+        .refresh-btn:hover {
             background: var(--orange-main);
             color: white;
         }
@@ -302,6 +297,25 @@
             font-weight: 500;
         }
 
+        .history-note {
+            color: var(--text-light);
+            font-size: 10px;
+            line-height: 1.5;
+            margin-bottom: 10px;
+        }
+
+        .history-more {
+            display: none;
+            margin: 16px auto;
+            border: 1px solid var(--orange-light);
+            border-radius: 12px;
+            background: white;
+            color: var(--orange-dark);
+            padding: 10px 20px;
+            font-weight: 600;
+            cursor: pointer;
+        }
+
         .offer-list {
             display: flex;
             flex-direction: column;
@@ -391,6 +405,7 @@
         }
 
         .offer-details .offer-id {
+            overflow-wrap: anywhere;
             font-size: 9px;
             color: var(--text-light);
             margin-top: 2px;
@@ -399,6 +414,7 @@
 
         .offer-meta {
             display: flex;
+            flex-wrap: wrap;
             align-items: center;
             gap: 8px;
             margin-top: 6px;
@@ -692,8 +708,8 @@
                     <span class="header-subtitle">Track your offer completions</span>
                 </div>
             </div>
-            <button class="filter-btn" id="filterBtn" onclick="toggleFilterDropdown()">
-                <i class="ri-filter-3-line"></i>
+            <button class="refresh-btn" onclick="retryFetch()" title="Refresh history" aria-label="Refresh history">
+                <i class="ri-refresh-line"></i>
             </button>
         </header>
 
@@ -735,7 +751,9 @@
                     </h3>
                     <span class="offer-count" id="offerCount">0 offers</span>
                 </div>
+                <p class="history-note" id="historyNote" role="status"></p>
                 <div class="offer-list" id="offerList"></div>
+                <button class="history-more" id="historyMore" onclick="showMore()">Show more</button>
             </section>
         </div>
 
@@ -767,6 +785,7 @@
     <script src="https://www.gstatic.com/firebasejs/10.5.0/firebase-auth-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.5.0/firebase-firestore-compat.js"></script>
 
+    <script src="js/offer-ledger.js"></script>
     <script>
         const firebaseConfig = {
             apiKey: "AIzaSyAv6QCpopa0Q77AVTyjU5cqJEIKIE9OVTs",
@@ -786,15 +805,23 @@
         let currentUser = null;
         let allOffers = [];
         let currentFilter = 'all';
+        const RENDER_STEP = 50;
+        let visibleCount = RENDER_STEP;
+        let historyLoaded = false;
+        let historyRequest = 0;
 
         // ==================== AUTH ====================
         // firestore.rules only serves real (non-anonymous) accounts, so the
         // old signInAnonymously() fallback could never read a history and
         // just failed silently. Guests get a sign-in prompt instead.
         auth.onAuthStateChanged((user) => {
+            allOffers = [];
+            historyLoaded = false;
+            document.getElementById('historyNote').textContent = '';
+            document.getElementById('historyMore').style.display = 'none';
             if (user && !user.isAnonymous) {
                 currentUser = user;
-                fetchOfferHistory(user.uid);
+                retryFetch();
             } else if (user && user.isAnonymous) {
                 currentUser = null;
                 renderSignInRequired('Your session is anonymous, so no history can be loaded. Sign in to see the offers you have completed.');
@@ -827,7 +854,11 @@
 
         function renderErrorState(message) {
             hideLoading();
-            document.getElementById('offerCount').textContent = '0 offers';
+            for (const id of ['offerCount', 'totalOffers', 'totalEarned', 'pendingCount']) {
+                document.getElementById(id).textContent = '—';
+            }
+            document.getElementById('historyNote').textContent = '';
+            document.getElementById('historyMore').style.display = 'none';
             document.getElementById('offerList').innerHTML = `
                 <div class="empty-state">
                     <div class="icon-box">
@@ -850,18 +881,15 @@
 
         // ==================== FETCH OFFER HISTORY ====================
         async function fetchOfferHistory(uid) {
+            const request = ++historyRequest;
+            historyLoaded = false;
             try {
-                // Two ledgers are merged: the dedicated offers subcollection
-                // (primary) and legacy activity rows of type 'offer'.
-                //
-                // Neither query uses orderBy: Firestore silently drops
-                // documents that have no `timestamp` field, which used to
-                // hide real offers. Sorting happens client-side and no
-                // composite index is needed.
+                const userRef = db.collection('users').doc(uid);
                 const [offersResult, activitiesResult] = await Promise.allSettled([
-                    db.collection('users').doc(uid).collection('offers').limit(100).get(),
-                    db.collection('users').doc(uid).collection('activities').where('type', '==', 'offer').limit(100).get()
+                    readEntries(userRef, 'offers'),
+                    readEntries(userRef, 'activities')
                 ]);
+                if (currentUser?.uid !== uid || request !== historyRequest) return;
 
                 if (offersResult.status === 'rejected') {
                     const reason = offersResult.reason || {};
@@ -872,92 +900,62 @@
                     throw new Error('Your offer history is unavailable right now. Please try again.');
                 }
 
+                // A failed legacy read must not hide the primary ledger.
+                allOffers = mergeHistory(offersResult.value, activitiesResult.value || []);
+                const latest = allOffers[0]?.timestamp;
+                let note = latest ? `Latest recorded offer: ${OfferLedger.formatUTC(latest)}` : '';
                 if (activitiesResult.status === 'rejected') {
-                    // The activities ledger is a legacy extra — it must never
-                    // block the offers ledger from rendering.
-                    console.warn('Activities fallback unavailable:', activitiesResult.reason);
+                    note += ' Some older activity could not be checked. Refresh to try again.';
                 }
-
-                const offers = [];
-                const seen = new Set();
-
-                const pushOffer = (entry) => {
-                    const key = entry.offerId && entry.offerId !== '—' ? `id:${entry.offerId}` : `doc:${entry.id}`;
-                    if (seen.has(key)) return;
-                    seen.add(key);
-                    offers.push(entry);
-                };
-
-                offersResult.value.forEach(doc => pushOffer(normalizeOffer(doc, 'offers')));
-
-                if (activitiesResult.status === 'fulfilled') {
-                    activitiesResult.value.forEach(doc => pushOffer(normalizeOffer(doc, 'activities')));
-                }
-
-                offers.sort((a, b) => {
-                    const timeA = a.timestamp ? a.timestamp.getTime() : 0;
-                    const timeB = b.timestamp ? b.timestamp.getTime() : 0;
-                    return timeB - timeA;
-                });
-
-                allOffers = offers;
+                document.getElementById('historyNote').textContent = note.trim();
+                visibleCount = RENDER_STEP;
+                historyLoaded = true;
                 updateStats();
                 renderOffers();
                 hideLoading();
-
             } catch (error) {
-                console.error("Error fetching offers:", error);
-                renderErrorState(error && error.message ? error.message : 'Your offer history is unavailable right now.');
+                if (currentUser?.uid !== uid || request !== historyRequest) return;
+                console.error('Error fetching offers:', error);
+                renderErrorState(error?.message || 'Your offer history is unavailable right now.');
             }
         }
 
-        function normalizeOffer(doc, source) {
-            const data = doc.data() || {};
-            return {
-                id: doc.id,
-                source: source,
-                title: String(data.title || data.offerName || data.offer_name || data.name || 'Offer Completed'),
-                offerId: String(data.offerId || data.offer_id || data.transaction_id || data.subId || doc.id || '—'),
-                amount: pickAmount(data),
-                status: normalizeStatus(data.status),
-                timestamp: pickDate(data)
-            };
-        }
-
-        function pickAmount(data) {
-            const keys = ['amount', 'payout', 'reward', 'coins', 'points', 'value', 'reward_amount', 'coin'];
-            for (const key of keys) {
-                const raw = data[key];
-                if (raw === undefined || raw === null || raw === '') continue;
-                const value = typeof raw === 'number' ? raw : parseFloat(String(raw).replace(/[^0-9.\-]/g, ''));
-                if (Number.isFinite(value) && value !== 0) return Math.abs(value);
+        async function readEntries(userRef, source) {
+            const entries = [];
+            for await (const doc of OfferLedger.userDocuments(userRef, source)) {
+                const data = doc.data() || {};
+                entries.push({
+                    id: doc.id,
+                    source,
+                    title: String(data.offer_name || data.offerName || data.title || data.campaign || data.name || 'Offerwall task'),
+                    transactionId: OfferLedger.transactionId(data),
+                    offerId: String(data.offer_id || data.offerId || ''),
+                    amount: OfferLedger.pickAmount(data).value,
+                    status: OfferLedger.normalizeStatus(data.status),
+                    timestamp: OfferLedger.pickDate(data).date
+                });
             }
-            return 0;
+            return entries;
         }
 
-        function pickDate(data) {
-            const keys = ['timestamp', 'createdAt', 'creditedAt', 'completedAt', 'reviewedAt', 'updatedAt', 'date', 'time'];
-            for (const key of keys) {
-                const raw = data[key];
-                if (raw === undefined || raw === null || raw === '') continue;
-                let date = null;
-                if (typeof raw.toDate === 'function') {
-                    try { date = raw.toDate(); } catch (error) { date = null; }
-                } else if (typeof raw === 'number') {
-                    date = new Date(raw < 1e12 ? raw * 1000 : raw);
-                } else if (typeof raw === 'string') {
-                    date = new Date(raw);
+        function mergeHistory(offers, activities) {
+            const time = entry => entry.timestamp?.getTime() ?? -Infinity;
+            const byTransaction = new Map();
+            const offerRefs = new Set();
+            for (const entry of [...offers, ...activities]) {
+                const key = entry.transactionId || entry.id;
+                if (entry.source === 'offers') {
+                    offerRefs.add(key);
+                    offerRefs.add(entry.id);
+                } else if (offerRefs.has(key) || (!entry.transactionId && offerRefs.has(entry.offerId))) {
+                    // Activity mirrors sometimes point to the offer document by ID.
+                    // Keep the actual offer's status even if the mirror was logged later.
+                    continue;
                 }
-                if (date && !isNaN(date.getTime())) return date;
+                const previous = byTransaction.get(key);
+                if (!previous || time(entry) > time(previous)) byTransaction.set(key, entry);
             }
-            return null;
-        }
-
-        function normalizeStatus(raw) {
-            const value = String(raw === undefined || raw === null ? '' : raw).trim().toLowerCase();
-            if (['1', 'completed', 'complete', 'approved', 'credited', 'paid', 'success', 'done', 'settled'].includes(value)) return 'completed';
-            if (['2', '3', '-1', 'rejected', 'declined', 'denied', 'chargeback', 'reversed', 'refunded', 'cancelled', 'canceled', 'failed'].includes(value)) return 'rejected';
-            return 'pending';
+            return [...byTransaction.values()].sort((a, b) => time(b) - time(a) || a.id.localeCompare(b.id));
         }
 
         // ==================== STATS ====================
@@ -974,7 +972,13 @@
         }
 
         // ==================== RENDER OFFERS ====================
+        function showMore() {
+            visibleCount += RENDER_STEP;
+            renderOffers();
+        }
+
         function renderOffers() {
+            if (!historyLoaded) return;
             const container = document.getElementById('offerList');
             const filtered = currentFilter === 'all' 
                 ? allOffers 
@@ -982,13 +986,14 @@
 
             document.getElementById('offerCount').textContent = `${filtered.length} offer${filtered.length !== 1 ? 's' : ''}`;
 
+            document.getElementById('historyMore').style.display = filtered.length > visibleCount ? 'block' : 'none';
             if (filtered.length === 0) {
                 renderEmptyState(container);
                 return;
             }
 
             container.innerHTML = '';
-            filtered.forEach(offer => {
+            filtered.slice(0, visibleCount).forEach(offer => {
                 const item = document.createElement('div');
                 item.className = `offer-item ${offer.status}`;
                 
@@ -1006,7 +1011,8 @@
                     </div>
                     <div class="offer-details">
                         <h4>${escapeHtml(offer.title)}</h4>
-                        <div class="offer-id">ID: ${escapeHtml(offer.offerId)}</div>
+                        <div class="offer-id">${offer.transactionId ? 'TX' : 'Ref'}: ${escapeHtml(offer.transactionId || offer.id)}</div>
+                        ${offer.offerId && offer.offerId !== (offer.transactionId || offer.id) ? `<div class="offer-id">Task: ${escapeHtml(offer.offerId)}</div>` : ''}
                         <div class="offer-meta">
                             <span class="status-badge ${offer.status}">${offer.status}</span>
                             <span class="time"><i class="ri-time-line"></i> ${timeAgo}</span>
@@ -1023,6 +1029,10 @@
 
         function renderEmptyState(container) {
             const target = container || document.getElementById('offerList');
+            if (allOffers.length) {
+                target.innerHTML = '<div class="empty-state"><p>No offers match this filter.</p></div>';
+                return;
+            }
             target.innerHTML = `
                 <div class="empty-state">
                     <div class="icon-box">
@@ -1040,6 +1050,7 @@
         // ==================== FILTER ====================
         function setFilter(filter) {
             currentFilter = filter;
+            visibleCount = RENDER_STEP;
             
             document.querySelectorAll('.filter-chip').forEach(chip => {
                 chip.classList.toggle('active', chip.dataset.filter === filter);
@@ -1048,15 +1059,9 @@
             renderOffers();
         }
 
-        function toggleFilterDropdown() {
-            const btn = document.getElementById('filterBtn');
-            btn.classList.toggle('active');
-            // Could expand to a dropdown in future
-        }
-
         // ==================== UTILITIES ====================
         function formatTimeAgo(timestamp) {
-            if (!timestamp) return 'Recently';
+            if (!timestamp) return 'Unknown date';
             const date = timestamp.toDate ? timestamp.toDate() : new Date(timestamp);
             const now = new Date();
             const diffMs = now - date;
@@ -1064,11 +1069,13 @@
             const diffHours = Math.floor(diffMs / 3600000);
             const diffDays = Math.floor(diffMs / 86400000);
 
-            if (diffMins < 1) return 'Just now';
-            if (diffMins < 60) return `${diffMins}m ago`;
-            if (diffHours < 24) return `${diffHours}h ago`;
-            if (diffDays < 7) return `${diffDays}d ago`;
-            return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+            if (diffMs >= 0) {
+                if (diffMins < 1) return 'Just now';
+                if (diffMins < 60) return `${diffMins}m ago`;
+                if (diffHours < 24) return `${diffHours}h ago`;
+                if (diffDays < 7) return `${diffDays}d ago`;
+            }
+            return date.toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric', year: 'numeric' });
         }
 
         function escapeHtml(text) {
