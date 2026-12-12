@@ -71,9 +71,9 @@ test('a paused offers page shows an honest panel, not a spinner or an error', ()
   assert.match(offers, /fullBtn\.style\.display = 'none'/);
 });
 
-test('the shipped state is paused and says how to resume it', () => {
-  assert.equal(configEnabled(), false, 'offers should ship paused');
-  assert.match(config, /enabled: false[\s\S]*?(resume|flip)/i);
+test('the shipped state has offers enabled', () => {
+  assert.equal(configEnabled(), true, 'offers should be enabled');
+  assert.match(config, /enabled: true/);
   assert.match(config, /updatedAt/);
 });
 
