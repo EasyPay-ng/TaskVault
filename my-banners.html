@@ -140,6 +140,7 @@
   <script src="https://www.gstatic.com/firebasejs/10.5.0/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.5.0/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.5.0/firebase-firestore-compat.js"></script>
+  <script src="js/banner-ads.js"></script>
   <script>
     const firebaseConfig={apiKey:"AIzaSyAv6QCpopa0Q77AVTyjU5cqJEIKIE9OVTs",authDomain:"taskvault-412a0.firebaseapp.com",databaseURL:"https://taskvault-412a0-default-rtdb.firebaseio.com",projectId:"taskvault-412a0",storageBucket:"taskvault-412a0.firebasestorage.app",messagingSenderId:"420716701831",appId:"1:420716701831:web:c987d91f7f4c8684eb7022"};
     firebase.initializeApp(firebaseConfig);
@@ -183,6 +184,7 @@
         const card=document.createElement('div'); card.className=`ad-card ${status}`;
         const expired = ad.endDate && ad.endDate.toDate && ad.endDate.toDate().getTime() < Date.now() && status==='active';
         const displayStatus = expired ? 'expired' : status;
+        const available = TVBanner.isPlacementAvailable(ad);
         card.innerHTML=`
           <div class="ad-header"><div class="ad-title">${escapeHtml(ad.title||'Untitled')}</div><span class="status ${displayStatus}">${displayStatus}</span></div>
           <div class="ad-meta">
@@ -201,8 +203,9 @@
           </div>
           <div class="ad-actions">
             ${ad.targetUrl ? `<a class="btn-sm btn-view" href="${ad.targetUrl}" target="_blank"><i class="ri-external-link-line"></i> Visit</a>` : ''}
-            ${displayStatus==='expired' ? `<a class="btn-sm btn-renew" href="place-banner.html?slot=${encodeURIComponent(ad.slotId||'')}"><i class="ri-refresh-line"></i> Renew</a>` : ''}
-            ${status==='active' ? `<span class="btn-sm" style="background:#D1FAE5; color:#065F46;"><i class="ri-checkbox-circle-line"></i> Live</span>` : ''}
+            ${available && displayStatus==='expired' ? `<a class="btn-sm btn-renew" href="place-banner.html?slot=${encodeURIComponent(ad.slotId||'')}&amp;page=${encodeURIComponent(ad.page||'')}&amp;size=${encodeURIComponent(ad.size||'')}"><i class="ri-refresh-line"></i> Renew</a>` : ''}
+            ${!available ? '<span class="meta">Placement unavailable</span>' : ''}
+            ${available && displayStatus==='active' ? `<span class="btn-sm" style="background:#D1FAE5; color:#065F46;"><i class="ri-checkbox-circle-line"></i> Live</span>` : ''}
           </div>
         `;
         list.appendChild(card);

@@ -477,19 +477,21 @@
           </div>
         `;
         const actions=document.createElement('div'); actions.className='ad-actions';
+        const available=TVBanner.isPlacementAvailable(ad);
         if(status==='pending'){
           const appr=document.createElement('button'); appr.className='btn-sm btn-approve'; appr.innerHTML='<i class="ri-check-line"></i> Approve';
           appr.onclick=()=> approveAd(ad.id);
           const rej=document.createElement('button'); rej.className='btn-sm btn-reject'; rej.innerHTML='<i class="ri-close-line"></i> Reject';
           rej.onclick=()=> openReject(ad.id);
-          actions.append(appr, rej);
+          if(available) actions.append(appr);
+          actions.append(rej);
         } else if(status==='active'){
           const exp=document.createElement('button'); exp.className='btn-sm btn-expire'; exp.innerHTML='<i class="ri-time-line"></i> Expire Now';
           exp.onclick=()=> expireAd(ad.id);
           const rej2=document.createElement('button'); rej2.className='btn-sm btn-reject'; rej2.innerHTML='<i class="ri-forbid-line"></i> Take Down';
           rej2.onclick=()=> openReject(ad.id);
           actions.append(exp, rej2);
-        } else if(status==='rejected'){
+        } else if(available && status==='rejected'){
           const appr2=document.createElement('button'); appr2.className='btn-sm btn-approve'; appr2.innerHTML='<i class="ri-refresh-line"></i> Re-Approve';
           appr2.onclick=()=> approveAd(ad.id);
           actions.append(appr2);
@@ -512,9 +514,10 @@
     function refreshAds(){ loadAds(); const btn=document.querySelector('.btn-refresh'); btn.classList.add('spinning'); setTimeout(()=>btn.classList.remove('spinning'),800); }
 
     async function approveAd(id){
-      if(!confirm('Approve this banner? It will go live now.')) return;
       const ad=allAds.find(a=>a.id===id);
       if(!ad){ showToast('Ad not found','error'); return; }
+      if(!TVBanner.isPlacementAvailable(ad)){ showToast('Placement unavailable','error'); return; }
+      if(!confirm('Approve this banner? It will go live now.')) return;
       const days=Number(ad.durationDays||7);
       const start=new Date();
       const end=new Date(start.getTime() + days*24*60*60*1000);

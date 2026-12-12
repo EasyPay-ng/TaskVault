@@ -117,29 +117,12 @@ service cloud.firestore {
 
       allow delete: if isAdmin();
 
-      // Per-user subcollections: activities, offers, holdings, stakes...
-      // Only the owner (or an admin) may read or write them.
-      match /{sub=**} {
-        allow read, write: if isUser() && request.auth.uid == uid || isAdmin();
+      // Only expose the per-user collections used by the app. Retired
+      // collections stay private even for clients running older pages.
+      match /{sub}/{id} {
+        allow read, write: if sub in ['activities', 'holdings', 'stakes']
+          && (isUser() && request.auth.uid == uid || isAdmin());
       }
-    }
-
-    // ---------- offerwall transactions (collection group) ----------
-    //
-    // Offerwall rows live at users/{uid}/offers/{id}. The admin Offers
-    // page (admin-offers.html) reads them across EVERY user with a
-    // collection-group query (`db.collectionGroup('offers')`). Firestore
-    // only permits collection-group queries when a rule with the leading
-    // `{path=**}` wildcard exists for that collection, so without this
-    // block the admin page fails with permission-denied even for an
-    // admin — which is exactly what used to happen.
-    //
-    // Admins get full access so the Offers page can approve, reject and
-    // reverse rows. Users keep access to their own rows through the
-    // `users/{uid}/{sub=**}` rule above, which is what the user-facing
-    // offer history reads.
-    match /{path=**}/offers/{offerId} {
-      allow read, create, update, delete: if isAdmin();
     }
 
     // ---------- withdrawal requests ----------

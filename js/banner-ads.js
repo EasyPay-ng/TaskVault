@@ -41,7 +41,6 @@
       { id: "games-top", page: "games", size: "728x90", label: "Games Top Leaderboard", w: 728, h: 90 },
       { id: "tasks-top", page: "tasks", size: "728x90", label: "Tasks Top Leaderboard", w: 728, h: 90 },
       { id: "tasks-inline", page: "tasks", size: "300x250", label: "Tasks Inline Rectangle", w: 300, h: 250 },
-      { id: "offers-top", page: "offers", size: "728x90", label: "Offers Top Leaderboard", w: 728, h: 90 },
       { id: "stake-top", page: "stake", size: "728x90", label: "Marketplace Top", w: 728, h: 90 },
       { id: "profile-top", page: "profile", size: "300x250", label: "Profile Banner", w: 300, h: 250 },
       { id: "menu-top", page: "menu", size: "320x50", label: "Menu Mobile Banner", w: 320, h: 50 },
@@ -74,7 +73,6 @@
       { value: "dashboard", label: "Dashboard" },
       { value: "games", label: "Games" },
       { value: "tasks", label: "Tasks" },
-      { value: "offers", label: "Offers" },
       { value: "stake", label: "Marketplace (Stake)" },
       { value: "profile", label: "Profile" },
       { value: "menu", label: "Menu" },
@@ -118,6 +116,11 @@
       return this.SLOTS.find(s => s.id === id) || null;
     },
 
+    // Stored ads and pricing can outlive the page they targeted.
+    isPlacementAvailable: function ({ page, slotId }) {
+      return page ? this.PAGES.some(p => p.value === page) : !!this.getSlotById(slotId);
+    },
+
     getSizeMeta: function (size) {
       return this.SIZES.find(s => s.value === size) || { value: size, label: size, w: 300, h: 250 };
     },
@@ -135,6 +138,7 @@
         const ads = [];
         snap.forEach(doc => {
           const d = doc.data();
+          if (!this.isPlacementAvailable(d)) return;
           // Check date validity
           let valid = true;
           try {
@@ -195,6 +199,7 @@
         let slot = null;
         if (slotId) slot = this.getSlotById(slotId);
         if (!slot) {
+          if (!this.isPlacementAvailable({ page })) return;
           // Synthesize slot from attributes
           const meta = this.getSizeMeta(size);
           slot = { id: slotId || (page + "-" + size), page: page, size: size, label: (page + " " + size), w: meta.w, h: meta.h };
@@ -357,14 +362,15 @@
     },
 
     findPrice: function (pricingList, slotId, size, page, days) {
-      // Prefer exact slotId+dura
-      let match = pricingList.find(p => p.slotId === slotId && Number(p.durationDays) === Number(days));
+      if (!this.isPlacementAvailable({ slotId, page })) return null;
+      // Prefer exact slotId+duration
+      let match = slotId && pricingList.find(p => p.slotId === slotId && Number(p.durationDays) === Number(days));
       if (match) return match;
       // Fallback: size+page+duration
       match = pricingList.find(p => p.size === size && p.page === page && Number(p.durationDays) === Number(days));
       if (match) return match;
-      // Fallback: size+duration (any page)
-      match = pricingList.find(p => p.size === size && Number(p.durationDays) === Number(days));
+      // Fallback: size+duration on a current page
+      match = pricingList.find(p => p.size === size && Number(p.durationDays) === Number(days) && this.isPlacementAvailable(p));
       if (match) return match;
       // Fallback: page duration generic
       match = pricingList.find(p => p.page === page && Number(p.durationDays) === Number(days));

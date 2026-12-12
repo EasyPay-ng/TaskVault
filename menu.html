@@ -195,19 +195,6 @@
             background: #EF4444;
         }
 
-        /* Offers styling */
-        .menu-item.offers .menu-icon {
-            background: linear-gradient(135deg, #FFF0E6 0%, #FFE4D1 100%);
-        }
-
-        .menu-item.offers .menu-icon i {
-            color: #FF6B35;
-        }
-
-        .menu-item.offers:hover .menu-icon {
-            background: linear-gradient(135deg, #FF8C42 0%, #FF6B35 100%);
-        }
-
         /* Stake styling */
         .menu-item.stake .menu-icon {
             background: linear-gradient(135deg, #E0F2FE 0%, #BAE6FD 100%);
@@ -552,15 +539,7 @@
                     <i class="fa-solid fa-chevron-right menu-arrow"></i>
                 </a>
 
-                <a href="offers.html" class="menu-item offers fade-in delay-2">
-                    <div class="menu-icon">
-                        <i class="fa-solid fa-gift"></i>
-                    </div>
-                    <span class="menu-text">Offers</span>
-                    <i class="fa-solid fa-chevron-right menu-arrow"></i>
-                </a>
-
-                <a href="#" class="menu-item fade-in delay-3" onclick="openTasksOverlay(); return false;">
+                <a href="#" class="menu-item fade-in delay-2" onclick="openTasksOverlay(); return false;">
                     <div class="menu-icon">
                         <i class="fa-solid fa-list-check"></i>
                     </div>
@@ -568,7 +547,7 @@
                     <i class="fa-solid fa-chevron-right menu-arrow"></i>
                 </a>
 
-                <a href="stake.html" class="menu-item stake fade-in delay-4">
+                <a href="stake.html" class="menu-item stake fade-in delay-3">
                     <div class="menu-icon">
                         <i class="fa-solid fa-coins"></i>
                     </div>
@@ -576,7 +555,7 @@
                     <i class="fa-solid fa-chevron-right menu-arrow"></i>
                 </a>
 
-                <a href="games.html" class="menu-item games fade-in delay-5">
+                <a href="games.html" class="menu-item games fade-in delay-4">
                     <div class="menu-icon">
                         <i class="fa-solid fa-gamepad"></i>
                     </div>
@@ -586,7 +565,7 @@
 
 <a href="streaks.html" class="menu-item"><div class="menu-icon"><i class="fa-solid fa-fire"></i></div><span class="menu-text">Daily, Weekly & Monthly Streaks</span><i class="fa-solid fa-chevron-right menu-arrow"></i></a>
 <a href="support.html" class="menu-item"><div class="menu-icon"><i class="fa-solid fa-headset"></i></div><span class="menu-text">Customer Support</span><i class="fa-solid fa-chevron-right menu-arrow"></i></a>
-                <a href="place-banner.html" class="menu-item fade-in delay-6" style="border:1.5px solid var(--orange-main); background:var(--orange-light);">
+                <a href="place-banner.html" class="menu-item fade-in delay-5" style="border:1.5px solid var(--orange-main); background:var(--orange-light);">
                     <div class="menu-icon" style="background:var(--orange-main); color:#fff;">
                         <i class="fa-solid fa-rectangle-ad"></i>
                     </div>
@@ -656,9 +635,6 @@
     <script src="https://www.gstatic.com/firebasejs/10.5.0/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.5.0/firebase-auth-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.5.0/firebase-firestore-compat.js"></script>
-    <!-- Offerwall kill-switch (see js/offers-config.js) -->
-    <script src="js/offers-config.js"></script>
-    <script src="js/offers-gate.js"></script>
     <script src="js/banner-ads.js"></script>
         <script>
         const firebaseConfig = {

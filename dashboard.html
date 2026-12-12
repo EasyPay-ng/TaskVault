@@ -342,11 +342,11 @@
         .stat-pill.up { color: #86efac; }
         .stat-pill.down { color: #fca5a5; }
 
-        /* ==================== QUICK ACTIONS (3 COLUMNS) ==================== */
+        /* ==================== QUICK ACTIONS ==================== */
         .quick-actions {
             padding: 0 20px 12px;
             display: grid;
-            grid-template-columns: repeat(3, 1fr);
+            grid-template-columns: repeat(2, 1fr);
             gap: 8px;
         }
 
@@ -382,9 +382,6 @@
         }
         .action-icon.withdraw {
             background: linear-gradient(135deg, #F59E0B 0%, #D97706 100%);
-        }
-        .action-icon.offers {
-            background: linear-gradient(135deg, #FF8C42 0%, #FF6B35 100%);
         }
 
         .action-btn span {
@@ -771,10 +768,6 @@
             background: #F3E8FF;
             color: #8B5CF6;
         }
-        .activity-icon.offer {
-            background: var(--orange-light);
-            color: var(--orange-main);
-        }
         .activity-icon.game {
             background: var(--orange-light);
             color: var(--orange-main);
@@ -1047,7 +1040,7 @@
               <p class="tv-ad-ribbon">Sponsored</p>
             </div>
 
-            <!-- QUICK ACTIONS (3 items: Deposit, Withdraw, Offers) -->
+            <!-- QUICK ACTIONS -->
             <section class="quick-actions fade-in delay-2">
                 <a href="deposit.html" class="action-btn">
                     <div class="action-icon deposit">
@@ -1060,12 +1053,6 @@
                         <i class="ri-upload-2-line"></i>
                     </div>
                     <span>Withdraw</span>
-                </a>
-                <a href="offers.html" class="action-btn">
-                    <div class="action-icon offers">
-                        <i class="ri-shopping-bag-3-line"></i>
-                    </div>
-                    <span>Offers</span>
                 </a>
             </section>
 
@@ -1205,9 +1192,6 @@
 
     <div id="toast" class="toast">Message</div>
     <link rel="stylesheet" href="css/banner-ads.css">
-    <!-- Offerwall kill-switch (see js/offers-config.js) -->
-    <script src="js/offers-config.js"></script>
-    <script src="js/offers-gate.js"></script>
     <script src="js/banner-ads.js"></script>
     <script>document.addEventListener("DOMContentLoaded",()=>{ if(window.TVBanner) TVBanner.init({page:"dashboard"}); });</script>
 
@@ -1554,7 +1538,6 @@
                 referral: { icon: 'user-add-line', class: 'referral' },
                 bonus: { icon: 'star-line', class: 'claim' },
                 activation: { icon: 'vip-crown-line', class: 'activation' },
-                offer: { icon: 'shopping-bag-3-line', class: 'offer' },
                 game: { icon: 'gamepad-line', class: 'game' },
                 default: { icon: 'checkbox-circle-line', class: 'claim' }
             };

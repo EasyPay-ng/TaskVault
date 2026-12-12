@@ -7,14 +7,11 @@ The two admin accounts are:
 - `beniwealth70@gmail.com`
 - `baasituoppor01@gmail.com`
 
-**Every admin page** (`admin.html`, `admin-deposits.html`, `admin-kyc.html`,
-`admin-offers.html`, `admin-stakes.html`, `admin-tasks.html`,
-`admin-withdrawals.html`, `admin-game.html`) already checks the signed-in
-email against this list (case-insensitive) and shows an access-denied
-screen to everyone else. The allowlist is duplicated on each page on
-purpose — the pages use different Firebase SDK versions, so a shared
-module would be fragile. **If you add a new admin, add the email to all
-8 pages AND to `firestore.rules` (`isAdmin()` function).**
+Each admin page (`admin.html` and `admin-*.html`) checks the signed-in
+email against this list. Most pages keep their own allowlist because
+they use different Firebase SDK versions. The check for
+`admin-community.html` lives in `js/community.js`. **If you add a new
+admin, update every allowlist and `isAdmin()` in `firestore.rules`.**
 
 The email check on a page is only a **UI gate** — anyone can read page
 source. The real enforcement is the Firestore security rules below, which
@@ -51,7 +48,7 @@ What the rules lock down:
 | Stake `buybacks` | `unitsBought`/`status` only | ✅ |
 | `orders` | update orders they are a party to | ✅ (+delete) |
 | Game round entries | create/update **own entry only** | ✅ |
-| Offerwall ledger (`users/{uid}/offers`) — collection group | read/write **own rows** | ✅ read + write (approve / reject / reverse from `admin-offers.html`) |
+| Per-user `activities`, `holdings`, `stakes` | read/write own rows | read/write |
 | Everything else (incl. old 2D-shooter collections) | ❌ denied | ❌ denied |
 
 ### Verifying it works
@@ -108,95 +105,6 @@ emails (server-side, per `firestore.rules`) can credit.
   verification (gateway confirms the transfer server-side, webhook
   credits the balance — zero humans).
 
-## Offerwall ledger & the admin Offers page
-
-Offerwall rows are stored at `users/{uid}/offers/{offerId}` (written by the
-BitcoTask postback). `admin-offers.html` reads them across **every** user
-with a collection-group query, and Firestore only allows a collection-group
-query when a rule with a leading `{path=**}` wildcard exists:
-
-```
-match /{path=**}/offers/{offerId} {
-  allow read, create, update, delete: if isAdmin();
-}
-```
-
-Without that rule the admin page fails with `permission-denied` **even for
-an admin** — that is why the Offers page used to look empty. Keep it in the
-ruleset, and keep `firestore.indexes.json` deployed (it ships a
-`COLLECTION_GROUP` index on `offers.timestamp`, used for newest-first
-paging).
-
-Both pages request fresh records from **Firestore**, not a BitcoTasks
-transaction feed. Publish `js/offer-ledger.js` with `admin-offers.html` and
-`offer-history.html`. No payment processing changes are needed.
-
-- **Admin → Offers** reads the `offers` collection group in pages of 300
-  without a status filter or `orderBy`. The default order is by document
-  path, not transaction date. **Continue scan** retrieves another batch
-  (up to 3,000 per click). While the scan is partial, totals, latest date
-  and search refer only to loaded documents. **Load More** displays more
-  of those documents. A separate newest-first query checks `timestamp`;
-  a missing index doesn't block the scan. A fresh snapshot of the same
-  path replaces the old status and date.
-- **Offer History** pages through the signed-in user's `offers` and legacy
-  `activities` of type `offer`, then sorts by date. It prefers an offer over
-  its activity mirror by transaction or record ID. A user or campaign can
-  have many completions. Missing dates are shown as unknown, not recent.
-
-### When BitcoTasks has a newer record than TaskVault
-
-1. Pick one **live** transaction in the BitcoTasks app used by `offers.html`.
-   In **Admin → Offers → Check a BitcoTasks transaction**, enter its `subId`
-   (the Firebase UID passed to the wall) and `transId` (not the campaign ID).
-   This reads that user's Firestore records independently of the main scan,
-   including records with generated document IDs. It never sends a postback,
-   modifies a record or credits a wallet.
-2. **Found in Offers:** compare the status and UTC date. Clear search and
-   filters, refresh the user's history, and check the UID. **Activity only:**
-   a legacy activity is not an offer document; check the receiver's ledger
-   write. **No matching ID:** check the original server logs. This result
-   is not proof of non-payment — older rows may lack the transaction ID.
-   A read failure is inconclusive.
-3. The receiver at `https://api.taskvault.name.ng/` runs on a **separate
-   server**, not this static site. For the same transaction, compare the
-   provider delivery log with the server's route, HTTP response and write
-   result. A browser GET does not exercise this endpoint. BitcoTasks sends
-   an HTTP **POST** and expects exactly `ok` (lowercase, no whitespace)
-   within 60 seconds. A redirect, HTML response or error can leave delivery
-   marked failed even if a payment happened. [1](https://bitcotasks.com/documentations)
-4. On that server, verify the signature against the original `subId`,
-   `transId`, unmodified `reward` string and server-only secret per the
-   provider spec. Distinguish test (`debug=1`) from live, credit (`status=1`)
-   from chargeback (`status=2`), and user currency (`reward`) from USD
-   `payout`. [1](https://bitcotasks.com/documentations) Never put a secret,
-   bearer token or service-account key in this site. Check the receiver's
-   write permissions and confirm that valid live events are saved in
-   **Firestore** (project `taskvault-412a0`) at
-   `users/{subId}/offers/{documentId}` with `transId` (or that ID as the
-   document ID), `timestamp` and `status`. Acknowledge only after durable
-   processing. Don't open client write permissions to fix a server-side error.
-5. **Before any resend or backfill**, reconcile the original offer, activity,
-   wallet and reversal records against the server's processing log. Confirm
-   that retries are idempotent by transaction and that a chargeback cannot
-   be applied twice. Restore a missing ledger record separately if the user
-   was already paid. Refreshing a page cannot recover a postback that the
-   external server never saved.
-
-### Manual actions (separate from the read-only check)
-
-**Approve** marks the row `completed` and can optionally credit the reward to
-`users/{uid}.balance` / `totalEarned` in the same transaction. Completed
-value is therefore not a payment receipt. **Reject** records a reason and
-optionally reverses the reward, clamped at zero. Both write `reviewedBy` /
-`reviewedAt` audit fields.
-
-**Residual risk (by design):** the blanket `users/{uid}/{sub=**}` rule still
-lets a user write their own `offers` rows, so treat those rows as *a record
-of what the postback reported*, not as proof of payment. Closing this
-completely means moving offer crediting into a Cloud Function and making
-`users/{uid}/offers` server-written only.
-
 ## Honest limitations (what rules alone can't fix)
 
 This site runs its whole economy client-side, so a determined user can
@@ -211,9 +119,6 @@ touching **other people's and the platform's** data, but they can still:
    this client-side), which controls when prizes are paid out.
 3. **List all withdrawals/commissions** (they can query their own
    records, and the query permission applies to the whole collection).
-4. **Write their own offerwall rows** — the postback ledger lives under
-   their own profile, so the admin Offers page is evidence of what was
-   reported, not proof of payment (see the section above).
 
 The permanent fix for all three is moving money movement into **Cloud
 Functions** (server-side): the function approves withdrawals + pays the
@@ -227,5 +132,5 @@ to touch from any non-admin browser.
 
 1. Firebase Console → **Authentication**: make sure the account exists.
 2. `firestore.rules` → add the email to `isAdmin()` → deploy rules.
-3. Add the email to `ADMIN_EMAILS` in **all 8** admin pages.
+3. Update each admin page’s email allowlist, including `js/community.js`.
 4. Push/deploy the site.
